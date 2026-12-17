@@ -15,6 +15,7 @@ import json
 import platform
 import secrets
 import socket
+import sys
 import subprocess
 import threading
 import time
@@ -320,7 +321,25 @@ def lan_ip():
         sock.close()
 
 
+def write_access_file(port, pin):
+    """Guarda la dirección y el PIN en acceso.txt (útil cuando corre sin ventana)."""
+    last = None
+    while True:
+        url = f"http://{lan_ip()}:{port}"
+        if url != last:
+            try:
+                (ROOT / "acceso.txt").write_text(
+                    f"Abre esto en el celular (misma WiFi):\n{url}\n\nPIN: {pin}\n"
+                )
+                last = url
+            except OSError:
+                pass
+        time.sleep(30)  # la IP puede cambiar si la red tardó en conectarse
+
+
 def main():
+    if sys.stdout is None:  # ejecutado con pythonw (sin ventana): guardar mensajes en un archivo
+        sys.stdout = sys.stderr = open(ROOT / "control_remoto.log", "a", buffering=1, encoding="utf-8")
     parser = argparse.ArgumentParser(description="Usa tu celular como control remoto del PC")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--host", default="0.0.0.0")
@@ -354,6 +373,9 @@ def main():
     except Exception:
         pass
 
+    threading.Thread(
+        target=write_access_file, args=(args.port, Handler.security.pin), daemon=True
+    ).start()
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.daemon_threads = True
     try:

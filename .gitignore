@@ -2,3 +2,5 @@
 __pycache__/
 *.pyc
 tv.json
+acceso.txt
+*.log
