@@ -22,6 +22,8 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from tv import TV
+
 ROOT = Path(__file__).resolve().parent
 SYSTEM = platform.system()  # "Windows", "Darwin" o "Linux"
 
@@ -206,6 +208,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "ControlRemoto"
     security = None
     inputs = None
+    tv = None
     dry_run = False
 
     def log_message(self, fmt, *args):
@@ -272,6 +275,8 @@ class Handler(BaseHTTPRequestHandler):
             message = self._dispatch(route, data)
         except (ValueError, TypeError) as exc:
             return self._json(400, {"error": str(exc) or "petición inválida"})
+        except Exception as exc:  # errores de la tele (red, conexión, librería)
+            return self._json(502, {"error": str(exc) or "Error al hablar con la tele"})
         self._json(200, {"ok": True, "message": message})
 
     def _login(self, data):
@@ -297,6 +302,8 @@ class Handler(BaseHTTPRequestHandler):
             inputs.type_text(data.get("text"))
         elif route == "/api/power":
             return run_power(data.get("action"), self.dry_run)
+        elif route == "/api/tv":
+            return self.tv.handle(data)
         else:
             raise ValueError("ruta desconocida")
         return "ok"
@@ -324,6 +331,7 @@ def main():
     inputs = Input(args.dry_run)
     Handler.security = Security(load_pin(args.pin))
     Handler.inputs = inputs
+    Handler.tv = TV(inputs.dry_run)
     Handler.dry_run = inputs.dry_run
 
     url = f"http://{lan_ip()}:{args.port}"

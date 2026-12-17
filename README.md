@@ -24,6 +24,18 @@ python3 server.py
 
 En Linux funciona con X11 (en Wayland el mouse y las teclas pueden no responder).
 
+## Tele LG (webOS)
+
+La pestaña **Tele** controla una tele LG: encender/apagar, volumen, canales, flechas y OK,
+Netflix/YouTube/Prime/Disney+ y escribir en el buscador.
+
+1. Tele encendida y en la **misma WiFi** que el PC.
+2. En la tele: *Ajustes → General → Dispositivos externos → Encender con WiFi* (o *Mobile TV On*).
+   Así también se puede encender desde el celular.
+3. En la pestaña Tele toca **Buscar mi tele LG** (o escribe su IP, que está en
+   *Ajustes → Red*).
+4. La primera vez la tele muestra un aviso: acepta con su control. Queda guardada en `tv.json`.
+
 ## Opciones
 
 ```bash

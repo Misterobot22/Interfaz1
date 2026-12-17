@@ -20,7 +20,7 @@
   main { flex: 1; overflow-y: auto; padding: 16px; }
   .tab { display: none; } .tab.active { display: block; }
   nav { display: flex; background: var(--panel); border-top: 1px solid #2a2f3a; padding-bottom: env(safe-area-inset-bottom); }
-  nav button { flex: 1; background: none; border: 0; color: var(--muted); padding: 10px 0 8px; font-size: 12px; }
+  nav button { flex: 1; padding-left: 0; padding-right: 0; background: none; border: 0; color: var(--muted); padding: 10px 0 8px; font-size: 12px; }
   nav button span { display: block; font-size: 22px; margin-bottom: 2px; }
   nav button.active { color: var(--accent); }
   .grid { display: grid; gap: 10px; margin-bottom: 10px; }
@@ -121,13 +121,76 @@
       </div>
       <p style="color:var(--muted);font-size:13px">Al apagar o reiniciar tienes unos segundos para cancelar desde aquí.</p>
     </section>
+    <!-- Tele LG -->
+    <section class="tab" id="tab-tv">
+      <div id="tvSetup">
+        <p id="tvInfo" style="color:var(--muted);font-size:14px;margin-top:0">
+          Enciende la tele (misma WiFi que el PC) y busca. La primera vez la tele te preguntará si aceptas la conexión: dale <b>Sí</b> con su control.
+        </p>
+        <div class="grid"><button class="b" id="tvSearch">🔍 Buscar mi tele LG</button></div>
+        <div id="tvFound" class="grid"></div>
+        <form class="row" id="tvForm">
+          <input type="text" id="tvHost" placeholder="o escribe su IP (ej. 192.168.1.50)" inputmode="decimal" autocomplete="off">
+          <button class="b" type="submit" style="padding:14px 18px;min-height:0">Conectar</button>
+        </form>
+        <div id="tvErr" style="color:var(--danger);margin-top:10px;font-size:14px"></div>
+      </div>
+
+      <div id="tvPanel" style="display:none">
+        <div class="grid g2">
+          <button class="b" id="tvWake">⏻ Encender</button>
+          <button class="b danger" data-tvpower>⏻ Apagar</button>
+        </div>
+        <div class="grid g3">
+          <button class="b" data-tv="volume_down">🔉 Vol −</button>
+          <button class="b" data-tv="mute">🔇</button>
+          <button class="b" data-tv="volume_up">🔊 Vol +</button>
+        </div>
+        <div class="grid g3">
+          <button class="b" data-tv="channel_down">CH −</button>
+          <button class="b" data-tv="info">ℹ Info</button>
+          <button class="b" data-tv="channel_up">CH +</button>
+        </div>
+        <div class="grid g3">
+          <span></span><button class="b" data-tv="up">▲</button><span></span>
+          <button class="b" data-tv="left">◀</button><button class="b big" style="font-size:20px;min-height:58px" data-tv="ok">OK</button><button class="b" data-tv="right">▶</button>
+          <span></span><button class="b" data-tv="down">▼</button><span></span>
+        </div>
+        <div class="grid g3">
+          <button class="b" data-tv="back">↩ Atrás</button>
+          <button class="b" data-tv="home">🏠 Inicio</button>
+          <button class="b" data-tv="exit">✖ Salir</button>
+        </div>
+        <div class="grid g5">
+          <button class="b" data-tv="rewind">⏪</button>
+          <button class="b" data-tv="play">▶</button>
+          <button class="b" data-tv="pause">⏸</button>
+          <button class="b" data-tv="stop">⏹</button>
+          <button class="b" data-tv="fastforward">⏩</button>
+        </div>
+        <h2>Apps</h2>
+        <div class="grid g2">
+          <button class="b" data-tvapp="netflix">Netflix</button>
+          <button class="b" data-tvapp="youtube">YouTube</button>
+          <button class="b" data-tvapp="prime">Prime Video</button>
+          <button class="b" data-tvapp="disney">Disney+</button>
+        </div>
+        <h2>Escribir en la tele (buscador)</h2>
+        <form class="row" id="tvTypeForm">
+          <input type="text" id="tvText" placeholder="Texto para la tele" autocomplete="off" autocapitalize="off">
+          <button class="b" type="submit" style="padding:14px 18px;min-height:0">Enviar</button>
+        </form>
+        <p style="margin-top:18px"><button class="b" id="tvForget" style="min-height:0;padding:10px 14px;font-size:13px;color:var(--muted)">Cambiar de tele</button></p>
+      </div>
+    </section>
   </main>
 
   <nav>
     <button class="active" data-tab="media"><span>🎬</span>Multimedia</button>
     <button data-tab="pad"><span>🖱️</span>Touchpad</button>
     <button data-tab="kb"><span>⌨️</span>Teclado</button>
-    <button data-tab="power"><span>⏻</span>Energía</button>
+    <button data-tab="tv"><span>📺</span>Tele</button>
+    <button data-tab="power"><span>⏻</span>PC</button>
   </nav>
 </div>
 
@@ -252,6 +315,63 @@ $('#clickR').addEventListener('click', () => { buzz(); click('right'); });
       maxTouches = 0;
     }
   }, { passive: false });
+})();
+
+// Tele LG
+(function tv() {
+  let pollTimer = null;
+  const tvApi = (body) => api('tv', body);
+  const show = (connected) => {
+    $('#tvSetup').style.display = connected ? 'none' : '';
+    $('#tvPanel').style.display = connected ? '' : 'none';
+  };
+  async function refresh() {
+    try {
+      const s = (await tvApi({ action: 'status' })).message;
+      show(s.state === 'connected');
+      if (s.state === 'pairing') $('#tvErr').textContent = '👉 Mira la tele y acepta la conexión con su control.';
+      else if (s.state === 'connecting') $('#tvErr').textContent = 'Conectando…';
+      else $('#tvErr').textContent = s.error || '';
+      if (s.host && !$('#tvHost').value) $('#tvHost').value = s.host;
+      if (s.state === 'pairing' || s.state === 'connecting') pollTimer = setTimeout(refresh, 1500);
+    } catch (e) { if (e.message !== 'auth') $('#tvErr').textContent = e.message; }
+  }
+  async function connect(host) {
+    $('#tvErr').textContent = 'Conectando…';
+    try { await tvApi({ action: 'connect', host }); clearTimeout(pollTimer); refresh(); }
+    catch (e) { if (e.message !== 'auth') $('#tvErr').textContent = e.message; }
+  }
+  $('#tvSearch').addEventListener('click', async () => {
+    $('#tvErr').textContent = 'Buscando…'; $('#tvFound').innerHTML = '';
+    try {
+      const { message } = await tvApi({ action: 'discover' });
+      const hosts = message.hosts;
+      $('#tvErr').textContent = hosts.length ? '' : 'No encontré ninguna. Revisa que esté encendida o escribe su IP.';
+      hosts.forEach((h) => {
+        const b = document.createElement('button');
+        b.className = 'b'; b.textContent = '📺 LG ' + h;
+        b.onclick = () => connect(h);
+        $('#tvFound').appendChild(b);
+      });
+    } catch (e) { if (e.message !== 'auth') $('#tvErr').textContent = e.message; }
+  });
+  $('#tvForm').addEventListener('submit', (e) => { e.preventDefault(); connect($('#tvHost').value); });
+  const run = async (body) => {
+    buzz();
+    try { const r = await tvApi(body); if (r.message && typeof r.message === 'string' && r.message !== 'ok') toast(r.message); }
+    catch (e) { if (e.message !== 'auth') toast(e.message); }
+  };
+  $$('[data-tv]').forEach((b) => b.addEventListener('click', () => run({ action: 'button', name: b.dataset.tv })));
+  $$('[data-tvapp]').forEach((b) => b.addEventListener('click', () => run({ action: 'app', name: b.dataset.tvapp })));
+  $('#tvWake').addEventListener('click', () => run({ action: 'wake' }));
+  $('[data-tvpower]').addEventListener('click', () => { if (confirm('¿Apagar la tele?')) run({ action: 'power_off' }); });
+  $('#tvTypeForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const t = $('#tvText').value; if (!t) return;
+    await run({ action: 'type', text: t }); $('#tvText').value = '';
+  });
+  $('#tvForget').addEventListener('click', () => { show(false); $('#tvHost').focus(); });
+  document.querySelector('nav [data-tab=tv]').addEventListener('click', refresh);
 })();
 
 // Login

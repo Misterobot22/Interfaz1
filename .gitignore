@@ -1,3 +1,4 @@
 .pin
 __pycache__/
 *.pyc
+tv.json
