@@ -24,6 +24,16 @@ python3 server.py
 
 En Linux funciona con X11 (en Wayland el mouse y las teclas pueden no responder).
 
+## Que se abra solo al encender el PC (Windows)
+
+Haz doble clic en `instalar_inicio_automatico.bat`. Desde entonces el control remoto
+arranca minimizado cada vez que enciendes el PC (aparece en la barra de tareas;
+ábrelo ahí si quieres ver la dirección y el PIN). No muevas ni borres la carpeta.
+Para desactivarlo: `quitar_inicio_automatico.bat`.
+
+Tip: si la dirección cambia de vez en cuando, en el router puedes reservar una IP fija
+para tu PC.
+
 ## Tele LG (webOS)
 
 La pestaña **Tele** controla una tele LG: encender/apagar, volumen, canales, flechas y OK,
