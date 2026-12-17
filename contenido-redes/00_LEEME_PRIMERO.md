@@ -17,6 +17,7 @@ y con eso recupera el contexto. Al terminar cada sesión se actualiza `06_regist
 | `04_produccion_de_videos.md` | Guion, grabación en lote, equipo, checklist | Borrador |
 | `05_banco_de_ideas.md` | Ideas de contenido para no quedarme en blanco | Borrador |
 | `06_registro_de_sesiones.md` | Bitácora: qué se hizo, qué sigue | Activo |
+| `07_TRASPASO_A_CHAT_PC.md` | Resumen completo de la sesión en la nube + prompt de arranque para el chat del PC | Leer primero |
 
 Material ya hecho (en este mismo repositorio):
 - `../videos/ESTRUCTURA_CARRUSEL_EDUCATIVO.md` — análisis del carrusel de referencia (9 slides) y plantilla.
