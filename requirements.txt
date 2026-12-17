@@ -1,0 +1,3 @@
+pynput>=1.7
+# Opcional: muestra un código QR en la consola para abrirlo desde el celular
+qrcode>=7.4

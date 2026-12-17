@@ -1,0 +1,48 @@
+# Control remoto PC ↔ celular
+
+Usa tu celular como control remoto del PC: pausa, volumen, saltar 10 s, pantalla
+completa, mouse táctil, teclado y apagar el PC. **No hay que instalar nada en el
+celular**: se abre desde el navegador.
+
+## Instalación (Windows)
+
+1. Instala [Python 3](https://www.python.org/downloads/) (marca *Add Python to PATH*).
+2. Haz doble clic en `iniciar.bat`. La primera vez instala lo necesario.
+3. En la ventana aparecen una **dirección** (`http://192.168.x.x:8765`) y un **PIN**.
+4. En el celular (misma WiFi) abre esa dirección y escribe el PIN.
+   Si Windows pregunta por el Firewall, permite el acceso en **redes privadas**.
+
+Tip: en el navegador del celular usa *Añadir a pantalla de inicio* para tenerlo
+como una app.
+
+### Mac / Linux
+
+```bash
+pip install -r requirements.txt
+python3 server.py
+```
+
+En Linux funciona con X11 (en Wayland el mouse y las teclas pueden no responder).
+
+## Opciones
+
+```bash
+python server.py --port 9000        # otro puerto
+python server.py --pin 4821         # PIN fijo (por defecto uno aleatorio guardado en .pin)
+python server.py --dry-run          # prueba: muestra las acciones sin ejecutarlas
+```
+
+## Seguridad
+
+- Solo acepta conexiones desde la **red local** (nunca desde internet).
+- Pide un PIN y bloquea 60 s tras 5 intentos fallidos.
+- Apagar, suspender y reiniciar piden confirmación. Al apagar hay unos segundos
+  para cancelar desde la pestaña *Energía*.
+- No expongas el puerto en tu router. Para usarlo fuera de casa usa una VPN
+  como Tailscale.
+
+## Cómo funciona
+
+`server.py` es un servidor HTTP pequeño. Recibe las pulsaciones de la página
+`static/index.html` y las convierte en teclas multimedia, movimientos de mouse y
+comandos de energía con la librería `pynput`.

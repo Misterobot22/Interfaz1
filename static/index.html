@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f1115">
+<title>Control remoto</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #1a1d24; --btn: #252a34; --btn-active: #38404f;
+    --text: #e8eaf0; --muted: #8b93a3; --accent: #4f8cff; --danger: #e5484d;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation; overscroll-behavior: none; }
+  #app { display: flex; flex-direction: column; height: 100%; max-width: 520px; margin: 0 auto; }
+  main { flex: 1; overflow-y: auto; padding: 16px; }
+  .tab { display: none; } .tab.active { display: block; }
+  nav { display: flex; background: var(--panel); border-top: 1px solid #2a2f3a; padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; background: none; border: 0; color: var(--muted); padding: 10px 0 8px; font-size: 12px; }
+  nav button span { display: block; font-size: 22px; margin-bottom: 2px; }
+  nav button.active { color: var(--accent); }
+  .grid { display: grid; gap: 10px; margin-bottom: 10px; }
+  .g2 { grid-template-columns: repeat(2, 1fr); } .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g5 { grid-template-columns: repeat(5, 1fr); }
+  button.b { background: var(--btn); color: var(--text); border: 0; border-radius: 14px;
+    padding: 16px 6px; font-size: 15px; min-height: 58px; }
+  button.b:active { background: var(--btn-active); transform: scale(.97); }
+  button.b small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+  button.big { font-size: 34px; min-height: 96px; background: var(--accent); }
+  button.big:active { background: #3b73d6; }
+  button.danger { background: var(--danger); } button.danger:active { background: #c23a3f; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; }
+  #pad { height: 46vh; min-height: 220px; background: var(--panel); border: 2px dashed #343b49;
+    border-radius: 18px; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); text-align: center; padding: 20px; touch-action: none; margin-bottom: 10px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  input[type=text], input[type=password], input[type=tel] { flex: 1; width: 100%; background: var(--panel); border: 1px solid #343b49;
+    color: var(--text); border-radius: 12px; padding: 14px; font-size: 16px; user-select: text; -webkit-user-select: text; }
+  input[type=range] { width: 100%; }
+  #toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: #000c;
+    padding: 10px 16px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  #login { position: fixed; inset: 0; background: var(--bg); display: none; flex-direction: column;
+    align-items: center; justify-content: center; padding: 24px; gap: 14px; text-align: center; }
+  #login.show { display: flex; }
+  #login input { max-width: 260px; text-align: center; font-size: 26px; letter-spacing: .3em; }
+  #login p { color: var(--muted); margin: 0; max-width: 280px; }
+  #loginErr { color: var(--danger); min-height: 1.2em; }
+</style>
+</head>
+<body>
+<div id="app">
+  <main>
+    <!-- Multimedia -->
+    <section class="tab active" id="tab-media">
+      <div class="grid"><button class="b big" data-key="play_pause">⏯</button></div>
+      <div class="grid g5">
+        <button class="b" data-key="prev">⏮</button>
+        <button class="b" data-key="vol_down">🔉</button>
+        <button class="b" data-key="mute">🔇</button>
+        <button class="b" data-key="vol_up">🔊</button>
+        <button class="b" data-key="next">⏭</button>
+      </div>
+      <h2>Reproductor (YouTube, Netflix…)</h2>
+      <div class="grid g2">
+        <button class="b" data-key="j">⏪ 10 s<small>tecla J</small></button>
+        <button class="b" data-key="l">⏩ 10 s<small>tecla L</small></button>
+        <button class="b" data-key="left">◀ 5 s<small>flecha izq.</small></button>
+        <button class="b" data-key="right">5 s ▶<small>flecha der.</small></button>
+        <button class="b" data-key="f">⛶ Pantalla completa<small>tecla F</small></button>
+        <button class="b" data-key="c">💬 Subtítulos<small>tecla C</small></button>
+        <button class="b" data-key="space">⏯ Pausa (espacio)</button>
+        <button class="b" data-key="esc">✖ Esc</button>
+      </div>
+    </section>
+
+    <!-- Touchpad -->
+    <section class="tab" id="tab-pad">
+      <div id="pad">Desliza para mover el cursor<br>Toca = clic · Dos dedos = scroll<br>Toca con dos dedos = clic derecho</div>
+      <div class="grid g3">
+        <button class="b" id="clickL">Clic izq.</button>
+        <button class="b" id="clickD">Doble clic</button>
+        <button class="b" id="clickR">Clic der.</button>
+      </div>
+      <h2>Velocidad del cursor</h2>
+      <input type="range" id="speed" min="1" max="5" step="0.5" value="2.5">
+    </section>
+
+    <!-- Teclado -->
+    <section class="tab" id="tab-kb">
+      <form class="row" id="typeForm" style="margin-bottom:12px">
+        <input type="text" id="typeText" placeholder="Escribe aquí y envía al PC" autocomplete="off" autocapitalize="off">
+        <button class="b" type="submit" style="padding:14px 18px;min-height:0">Enviar</button>
+      </form>
+      <div class="grid g3">
+        <button class="b" data-key="enter">Enter ↵</button>
+        <button class="b" data-key="backspace">⌫ Borrar</button>
+        <button class="b" data-key="tab">Tab ⇥</button>
+      </div>
+      <div class="grid g3">
+        <span></span><button class="b" data-key="up">▲</button><span></span>
+        <button class="b" data-key="left">◀</button><button class="b" data-key="down">▼</button><button class="b" data-key="right">▶</button>
+      </div>
+      <div class="grid g2">
+        <button class="b" data-key="esc">Esc</button>
+        <button class="b" data-key="f11">F11</button>
+      </div>
+    </section>
+
+    <!-- Energía -->
+    <section class="tab" id="tab-power">
+      <div class="grid">
+        <button class="b danger" data-power="shutdown" data-confirm="¿Apagar el PC?">⏻ Apagar PC</button>
+        <button class="b" data-power="cancel">↩ Cancelar apagado</button>
+        <button class="b" data-power="sleep" data-confirm="¿Suspender el PC?">🌙 Suspender</button>
+        <button class="b" data-power="restart" data-confirm="¿Reiniciar el PC?">🔄 Reiniciar</button>
+      </div>
+      <p style="color:var(--muted);font-size:13px">Al apagar o reiniciar tienes unos segundos para cancelar desde aquí.</p>
+    </section>
+  </main>
+
+  <nav>
+    <button class="active" data-tab="media"><span>🎬</span>Multimedia</button>
+    <button data-tab="pad"><span>🖱️</span>Touchpad</button>
+    <button data-tab="kb"><span>⌨️</span>Teclado</button>
+    <button data-tab="power"><span>⏻</span>Energía</button>
+  </nav>
+</div>
+
+<div id="toast"></div>
+
+<form id="login">
+  <h1 style="margin:0">🔒 Control remoto</h1>
+  <p>Escribe el PIN que aparece en la ventana del PC.</p>
+  <input type="tel" id="pin" inputmode="numeric" autocomplete="off" placeholder="••••••">
+  <div id="loginErr"></div>
+  <button class="b" type="submit" style="min-width:200px">Entrar</button>
+</form>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+
+let toastTimer;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
+}
+const buzz = () => navigator.vibrate && navigator.vibrate(12);
+
+async function api(path, body) {
+  const res = await fetch('/api/' + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {}),
+    credentials: 'same-origin',
+    keepalive: true,
+  });
+  if (res.status === 401 && path !== 'login') { showLogin(); throw new Error('auth'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Error ' + res.status);
+  return data;
+}
+
+// Pestañas
+$$('nav button').forEach((b) => b.addEventListener('click', () => {
+  $$('nav button').forEach((x) => x.classList.toggle('active', x === b));
+  $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
+}));
+
+// Teclas
+$$('[data-key]').forEach((b) => b.addEventListener('click', async () => {
+  buzz();
+  try { await api('key', { key: b.dataset.key }); } catch (e) { if (e.message !== 'auth') toast(e.message); }
+}));
+
+// Energía
+$$('[data-power]').forEach((b) => b.addEventListener('click', async () => {
+  if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
+  buzz();
+  try { toast((await api('power', { action: b.dataset.power })).message); }
+  catch (e) { if (e.message !== 'auth') toast(e.message); }
+}));
+
+// Escribir texto
+$('#typeForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = $('#typeText');
+  if (!input.value) return;
+  try { await api('type', { text: input.value }); input.value = ''; toast('Enviado'); }
+  catch (err) { if (err.message !== 'auth') toast(err.message); }
+});
+
+// Clics
+const click = (button, count = 1) => api('click', { button, count }).catch(() => {});
+$('#clickL').addEventListener('click', () => { buzz(); click('left'); });
+$('#clickD').addEventListener('click', () => { buzz(); click('left', 2); });
+$('#clickR').addEventListener('click', () => { buzz(); click('right'); });
+
+// Touchpad
+(function touchpad() {
+  const pad = $('#pad');
+  const speed = $('#speed');
+  let last = null, maxTouches = 0, dist = 0, startT = 0;
+  let accX = 0, accY = 0, scrollAcc = 0, timer = null;
+
+  const center = (t) => {
+    let x = 0, y = 0;
+    for (const p of t) { x += p.clientX; y += p.clientY; }
+    return { x: x / t.length, y: y / t.length };
+  };
+  const flush = () => {
+    timer = null;
+    const dx = Math.trunc(accX), dy = Math.trunc(accY);
+    if (dx || dy) { accX -= dx; accY -= dy; api('mouse', { dx, dy }).catch(() => {}); }
+    const ticks = Math.trunc(scrollAcc / 14);
+    if (ticks) { scrollAcc -= ticks * 14; api('scroll', { dy: ticks }).catch(() => {}); }
+  };
+  const schedule = () => { if (!timer) timer = setTimeout(flush, 40); };
+
+  pad.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (e.touches.length === 1) { maxTouches = 1; dist = 0; startT = Date.now(); }
+    maxTouches = Math.max(maxTouches, e.touches.length);
+    last = center(e.touches);
+  }, { passive: false });
+
+  pad.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (!last) return;
+    const c = center(e.touches);
+    const dx = c.x - last.x, dy = c.y - last.y;
+    last = c;
+    dist += Math.abs(dx) + Math.abs(dy);
+    if (e.touches.length >= 2) scrollAcc += dy;
+    else { const k = parseFloat(speed.value); accX += dx * k; accY += dy * k; }
+    schedule();
+  }, { passive: false });
+
+  pad.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    last = e.touches.length ? center(e.touches) : null;
+    if (e.touches.length === 0) {
+      if (dist < 8 && Date.now() - startT < 300) { buzz(); click(maxTouches >= 2 ? 'right' : 'left'); }
+      maxTouches = 0;
+    }
+  }, { passive: false });
+})();
+
+// Login
+function showLogin() { $('#login').classList.add('show'); setTimeout(() => $('#pin').focus(), 50); }
+$('#login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('login', { pin: $('#pin').value.trim() });
+    $('#login').classList.remove('show');
+    $('#pin').value = ''; $('#loginErr').textContent = '';
+  } catch (err) { $('#loginErr').textContent = err.message; }
+});
+
+fetch('/api/status', { credentials: 'same-origin' }).then((r) => { if (r.status === 401) showLogin(); });
+</script>
+</body>
+</html>
