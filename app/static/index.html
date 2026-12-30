@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Control">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e1014">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Control remoto</title>
+<style>
+  :root {
+    --bg: #0e1014; --card: #181b22; --btn: #232833; --press: #37404f; --line: #2b313d;
+    --text: #eceef3; --dim: #98a1b2; --accent: #4f8cff; --bad: #e5484d; --ok: #3fbf7f; --warn: #f0b429;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: 540px; margin: 0 auto;
+    padding-top: env(safe-area-inset-top); }
+  svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; flex: none; }
+  symbol .f { fill: currentColor; stroke: none; }
+  [hidden] { display: none !important; }
+
+  header { display: flex; align-items: center; gap: 9px; padding: 10px 16px 6px; font-size: 14px; color: var(--dim); }
+  header b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warn); flex: none; }
+  .on #dot { background: var(--ok); } .lost #dot { background: var(--bad); }
+  #notes > div { margin: 4px 14px; padding: 11px 13px; border-radius: 12px; background: #3a2f12; color: #ffe2a0;
+    display: flex; gap: 10px; align-items: center; justify-content: space-between; font-size: 14px; }
+  #notes button { min-height: 40px; padding: 6px 14px; background: #ffe2a0; color: #221a05; flex: none; }
+
+  main { flex: 1; overflow-y: auto; padding: 8px 14px 18px; -webkit-overflow-scrolling: touch; }
+  body:not(.on) main { opacity: .55; }
+  section { display: none; } section.show { display: block; }
+  h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); margin: 20px 2px 8px; }
+  p { margin: 8px 2px; } .dim { color: var(--dim); font-size: 14px; }
+
+  button { font: inherit; color: var(--text); background: var(--btn); border: 0; border-radius: 14px; min-height: 56px;
+    padding: 8px 6px; display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center; width: 100%; }
+  button.col { flex-direction: column; gap: 4px; font-size: 13px; min-height: 66px; }
+  button:active, button.held { background: var(--press); }
+  button.main { background: var(--accent); color: #fff; } button.main:active { background: #3a72dd; }
+  button.bad { background: var(--bad); color: #fff; } button.bad:active { background: #c23a3f; }
+  button.flat { background: none; color: var(--dim); min-height: 44px; font-size: 14px; }
+  .g { display: grid; gap: 9px; margin-bottom: 9px; }
+  .g2 { grid-template-columns: 1fr 1fr; } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); }
+
+  .card { background: var(--card); border-radius: 18px; padding: 14px 16px; margin-bottom: 12px; }
+  #title { font-weight: 600; font-size: 17px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #artist { color: var(--dim); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.35em; }
+  .times { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .play { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 14px; }
+  .play button { width: 60px; height: 60px; border-radius: 50%; flex-direction: column; gap: 0; font-size: 11px; line-height: 1; padding: 0; }
+  .play button.main { width: 88px; height: 88px; } .play .main svg { width: 40px; height: 40px; }
+  .vol { display: flex; align-items: center; gap: 8px; } .vol button { width: 56px; flex: none; }
+  .vol span { width: 2.2em; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; background: none; width: 100%; height: 40px; margin: 0; flex: 1; min-width: 0; touch-action: none; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
+    background: linear-gradient(to right, var(--accent) var(--v, 0%), #39414f var(--v, 0%)); }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 3px;
+    background: linear-gradient(to right, var(--accent) var(--v, 0%), #39414f var(--v, 0%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: #fff; }
+  input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: #fff; }
+
+  form { display: flex; gap: 8px; margin: 0 0 10px; } form button { width: auto; padding: 8px 16px; flex: none; }
+  input.t { flex: 1; min-width: 0; width: 100%; background: var(--card); border: 1px solid var(--line); color: var(--text);
+    border-radius: 14px; padding: 13px 14px; font: inherit; font-size: 16px; user-select: text; -webkit-user-select: text; }
+  input.t:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  input.code { text-align: center; font-size: 28px; letter-spacing: .18em; font-variant-numeric: tabular-nums; }
+
+  .pad { height: 44vh; height: 44dvh; min-height: 200px; background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    display: flex; align-items: center; justify-content: center; text-align: center; color: var(--dim); font-size: 14px;
+    padding: 20px; touch-action: none; margin-bottom: 9px; }
+  .pad.small { height: 190px; min-height: 0; }
+
+  nav { display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  nav button { background: none; border-radius: 0; color: var(--dim); min-height: 58px; flex-direction: column; gap: 3px; font-size: 12px; }
+  nav button:active { background: none; } nav button.show { color: var(--accent); }
+
+  #toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5;
+    background: #000d; border: 1px solid var(--line); padding: 11px 18px; border-radius: 22px; font-size: 14px; max-width: 88vw;
+    text-align: center; opacity: 0; transition: opacity .15s; pointer-events: none; }
+  #toast.show { opacity: 1; } #toast.bad { background: #5b1a1d; }
+  .cover { position: fixed; inset: 0; background: var(--bg); z-index: 4; overflow-y: auto; padding: 24px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; }
+  .cover form { flex-direction: column; width: 100%; max-width: 300px; } .cover form button { width: 100%; }
+  .cover h1 { font-size: 22px; margin: 0; } .cover p { max-width: 330px; } .cover ul { text-align: left; max-width: 330px; padding-left: 20px; margin: 0; }
+  .cover li { margin-bottom: 8px; } .err { color: #ff8f93; min-height: 1.35em; margin: 0; }
+  .steps { padding-left: 20px; margin: 8px 0 14px; } .steps li { margin-bottom: 7px; }
+  .spin { width: 30px; height: 30px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
+    animation: spin 1s linear infinite; margin: 14px auto; } @keyframes spin { to { transform: rotate(1turn); } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path class="f" d="M7 4.5v15a1 1 0 0 0 1.5.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 7 4.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect class="f" x="5.5" y="4" width="4.6" height="16" rx="1.2"/><rect class="f" x="13.9" y="4" width="4.6" height="16" rx="1.2"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path class="f" d="M5 5.2v13.6a.9.9 0 0 0 1.4.75l9.8-6.8a.9.9 0 0 0 0-1.5L6.4 4.45A.9.9 0 0 0 5 5.2z"/><path d="M19 5v14"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path class="f" d="M19 5.2v13.6a.9.9 0 0 1-1.4.75l-9.8-6.8a.9.9 0 0 1 0-1.5l9.8-6.8A.9.9 0 0 1 19 5.2z"/><path d="M5 5v14"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5M20 4v4.5h-4.5"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path class="f" d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path class="f" d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-cc" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 11.5h4M7 15h7M14 11.5h3"/></symbol>
+  <symbol id="i-space" viewBox="0 0 24 24"><path d="M5 10v4h14v-4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-tab" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18M10 12.5l4 4M14 12.5l-4 4"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+  <symbol id="i-wins" viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="12" rx="2"/><path d="M8 7V5.5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2V13a2 2 0 0 1-2 2h-3"/></symbol>
+  <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="6.5" y="3" width="11" height="18" rx="5.5"/><path d="M12 7v3"/></symbol>
+  <symbol id="i-kb" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8M7 6.3a8 8 0 1 0 10 0"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-enter" viewBox="0 0 24 24"><path d="M20 5v6a3 3 0 0 1-3 3H5M9 10l-4 4 4 4"/></symbol>
+  <symbol id="i-del" viewBox="0 0 24 24"><path d="M21 5H9l-6 7 6 7h12zM12 9.5l5 5M17 9.5l-5 5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+  <symbol id="i-rew" viewBox="0 0 24 24"><path class="f" d="M12 6v12l-8.5-6zM21 6v12l-8.5-6z"/></symbol>
+  <symbol id="i-ff" viewBox="0 0 24 24"><path class="f" d="M12 6v12l8.5-6zM3 6v12l8.5-6z"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path class="f" d="M10 9v6l5-3z"/></symbol>
+</svg>
+
+<header><span id="dot"></span><b id="pcName">Control remoto</b><span id="status">Conectando…</span></header>
+<div id="notes">
+  <div id="noteBlocked" hidden></div>
+  <div id="noteClosing" hidden><span></span><button data-power="cancel">Cancelar</button></div>
+  <div id="noteTimer" hidden><span></span><button data-power="cancel">Cancelar</button></div>
+</div>
+
+<main>
+  <!-- Ver: lo que se está reproduciendo -->
+  <section id="tab-play" class="show">
+    <div class="card">
+      <div id="title">Nada reproduciéndose</div>
+      <div id="artist"></div>
+      <div id="seekBox" hidden>
+        <input type="range" id="seek" min="0" max="100" value="0" aria-label="Posición">
+        <div class="times"><span id="pos"></span><span id="dur"></span></div>
+      </div>
+    </div>
+    <div class="play">
+      <button data-media="prev" aria-label="Anterior"><svg class="i"><use href="#i-prev"/></svg></button>
+      <button data-media="jump" data-value="-10" aria-label="Retroceder 10 segundos"><svg class="i"><use href="#i-back"/></svg>10</button>
+      <button class="main" data-media="toggle" aria-label="Pausa o reproducir"><svg class="i"><use id="playIcon" href="#i-play"/></svg></button>
+      <button data-media="jump" data-value="10" aria-label="Adelantar 10 segundos"><svg class="i"><use href="#i-fwd"/></svg>10</button>
+      <button data-media="next" aria-label="Siguiente"><svg class="i"><use href="#i-next"/></svg></button>
+    </div>
+    <div class="vol">
+      <button id="mute" aria-label="Silenciar"><svg class="i"><use href="#i-vol"/></svg></button>
+      <input type="range" id="volume" min="0" max="100" value="0" aria-label="Volumen">
+      <span id="level"></span>
+    </div>
+    <div class="g g2" style="margin-top:9px">
+      <button data-vol="-4" data-repeat><svg class="i"><use href="#i-minus"/></svg>Volumen</button>
+      <button data-vol="4" data-repeat><svg class="i"><use href="#i-plus"/></svg>Volumen</button>
+    </div>
+    <h2>Video</h2>
+    <div class="g g4">
+      <button class="col" data-key="f"><svg class="i"><use href="#i-full"/></svg>Pantalla</button>
+      <button class="col" data-key="c"><svg class="i"><use href="#i-cc"/></svg>Subtítulos</button>
+      <button class="col" data-key="space"><svg class="i"><use href="#i-space"/></svg>Espacio</button>
+      <button class="col" data-key="esc"><svg class="i"><use href="#i-x"/></svg>Esc</button>
+    </div>
+    <h2>Anuncios y ventanas</h2>
+    <div class="g g3">
+      <button class="col" data-key="ctrl+w"><svg class="i"><use href="#i-tab"/></svg>Cerrar pestaña</button>
+      <button class="col" data-key="alt+left"><svg class="i"><use href="#i-left"/></svg>Página anterior</button>
+      <button class="col" data-key="alt+tab"><svg class="i"><use href="#i-wins"/></svg>Otra ventana</button>
+    </div>
+    <h2>Abrir en el PC</h2>
+    <form id="openForm">
+      <input class="t" id="openText" placeholder="Buscar en YouTube o pegar enlace" enterkeyhint="go" autocomplete="off">
+      <button class="main">Abrir</button>
+    </form>
+    <div class="g g3">
+      <button data-open="youtube">YouTube</button><button data-open="netflix">Netflix</button><button data-open="disney">Disney+</button>
+      <button data-open="prime">Prime</button><button data-open="max">HBO Max</button><button data-open="twitch">Twitch</button>
+    </div>
+  </section>
+
+  <!-- Mouse -->
+  <section id="tab-mouse">
+    <div class="pad" id="pad">Desliza para mover el mouse<br>Toca = clic · Con dos dedos = clic derecho<br>Desliza con dos dedos = bajar o subir la página</div>
+    <div class="g g3">
+      <button data-hold="left" style="grid-column:span 2">Clic<span class="dim">(mantén para arrastrar)</span></button>
+      <button data-hold="right">Derecho</button>
+    </div>
+    <div class="g g4">
+      <button class="col" data-media="toggle"><svg class="i"><use href="#i-pause"/></svg>Pausa</button>
+      <button class="col" data-key="ctrl+w"><svg class="i"><use href="#i-tab"/></svg>Cerrar pest.</button>
+      <button class="col" data-vol="-4" data-repeat><svg class="i"><use href="#i-minus"/></svg>Volumen</button>
+      <button class="col" data-vol="4" data-repeat><svg class="i"><use href="#i-plus"/></svg>Volumen</button>
+    </div>
+    <h2>Velocidad del mouse</h2>
+    <input type="range" id="speed" min="0.6" max="3" step="0.1" aria-label="Velocidad del mouse">
+  </section>
+
+  <!-- Teclado -->
+  <section id="tab-keys">
+    <form id="typeForm">
+      <input class="t" id="typeText" placeholder="Escribir en el PC" enterkeyhint="send" autocomplete="off" autocapitalize="off">
+      <button>Enviar</button>
+    </form>
+    <label class="dim" style="display:flex;gap:9px;align-items:center;margin:0 2px 14px"><input type="checkbox" id="typeEnter" checked style="width:20px;height:20px">Apretar Enter al final</label>
+    <div class="g g3">
+      <button data-key="enter"><svg class="i"><use href="#i-enter"/></svg>Enter</button>
+      <button data-key="backspace" data-repeat><svg class="i"><use href="#i-del"/></svg>Borrar</button>
+      <button data-key="tab">Tab</button>
+    </div>
+    <div class="g g3">
+      <button data-key="esc">Esc</button><button data-key="up" data-repeat aria-label="Arriba"><svg class="i"><use href="#i-up"/></svg></button><button data-key="f11">F11</button>
+      <button data-key="left" data-repeat aria-label="Izquierda"><svg class="i"><use href="#i-left"/></svg></button><button data-key="down" data-repeat aria-label="Abajo"><svg class="i"><use href="#i-down"/></svg></button><button data-key="right" data-repeat aria-label="Derecha"><svg class="i"><use href="#i-right"/></svg></button>
+    </div>
+    <h2>Atajos</h2>
+    <div class="g g2">
+      <button data-key="alt+tab">Otra ventana</button><button data-key="win+d">Ver el escritorio</button>
+      <button data-key="ctrl+tab">Pestaña siguiente</button><button data-key="ctrl+shift+t">Reabrir pestaña</button>
+      <button data-key="ctrl+plus">Agrandar página</button><button data-key="ctrl+minus">Achicar página</button>
+      <button data-key="ctrl+v">Pegar</button><button data-key="alt+f4" data-ask="¿Cerrar el programa que está adelante?">Cerrar programa</button>
+    </div>
+  </section>
+
+  <!-- Tele LG -->
+  <section id="tab-tv">
+    <div data-step="none">
+      <h2>Vincular la tele LG</h2>
+      <ol class="steps">
+        <li>Enciende la tele. No necesitas su control: sirve el botón que trae la misma tele (abajo del logo LG o por atrás).</li>
+        <li>Tiene que estar en la misma WiFi que el PC.</li>
+        <li>Toca <b>Buscar</b>, elige tu tele y escribe aquí el código que aparece en su pantalla.</li>
+      </ol>
+      <button class="main" data-tv="search">Buscar mi tele</button>
+      <div class="g" id="tvFound" style="margin-top:9px"></div>
+      <form id="tvHostForm" style="margin-top:14px">
+        <input class="t" id="tvHost" placeholder="o escribe su dirección IP" inputmode="decimal" autocomplete="off">
+        <button>Usar</button>
+      </form>
+    </div>
+    <div data-step="searching"><div class="spin"></div><p style="text-align:center">Buscando la tele… (unos 10 segundos)</p></div>
+    <div data-step="connecting"><div class="spin"></div><p style="text-align:center">Conectando con la tele…</p></div>
+    <div data-step="code">
+      <h2>Mira la tele</h2>
+      <p>Apareció un código de 8 números. Escríbelo aquí:</p>
+      <form id="tvCodeForm" style="flex-direction:column">
+        <input class="t code" id="tvCode" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="00000000">
+        <button class="main">Vincular</button>
+      </form>
+      <button class="flat" data-tv="cancel">Cancelar</button>
+    </div>
+    <div data-step="prompt">
+      <h2>Mira la tele</h2>
+      <p>Apareció un aviso preguntando si aceptas la conexión. Este modelo no usa código: hay que elegir <b>Aceptar</b> en la tele.</p>
+      <p class="dim">Si el control no funciona, conecta un mouse USB a la tele: aparece un cursor y puedes hacer clic en Aceptar.</p>
+      <button class="flat" data-tv="cancel">Cancelar</button>
+    </div>
+    <p class="err" id="tvError"></p>
+    <div data-step="ready off waking" id="tvPanel">
+      <div class="g g3" style="align-items:center">
+        <span id="tvName" style="grid-column:span 2;font-weight:600"></span>
+        <button data-tv="off" data-ask="¿Apagar la tele?" id="tvOff" class="bad"><svg class="i"><use href="#i-power"/></svg>Apagar</button>
+        <button data-tv="on" id="tvOn" class="main"><svg class="i"><use href="#i-power"/></svg><span></span></button>
+      </div>
+      <div class="g g3">
+        <button data-btn="VOLUMEDOWN" data-repeat aria-label="Bajar volumen"><svg class="i"><use href="#i-minus"/></svg>Vol</button>
+        <button data-btn="MUTE" aria-label="Silenciar"><svg class="i"><use href="#i-mute"/></svg></button>
+        <button data-btn="VOLUMEUP" data-repeat aria-label="Subir volumen"><svg class="i"><use href="#i-plus"/></svg>Vol</button>
+        <button data-btn="BACK">Volver</button><button data-btn="UP" data-repeat aria-label="Arriba"><svg class="i"><use href="#i-up"/></svg></button><button data-btn="HOME"><svg class="i"><use href="#i-home"/></svg>Inicio</button>
+        <button data-btn="LEFT" data-repeat aria-label="Izquierda"><svg class="i"><use href="#i-left"/></svg></button><button data-btn="ENTER" class="main">OK</button><button data-btn="RIGHT" data-repeat aria-label="Derecha"><svg class="i"><use href="#i-right"/></svg></button>
+        <button data-btn="EXIT">Salir</button><button data-btn="DOWN" data-repeat aria-label="Abajo"><svg class="i"><use href="#i-down"/></svg></button><button data-btn="MENU"><svg class="i"><use href="#i-gear"/></svg>Ajustes</button>
+      </div>
+      <div class="g g4">
+        <button data-btn="REWIND" aria-label="Retroceder"><svg class="i"><use href="#i-rew"/></svg></button>
+        <button data-btn="PLAY" aria-label="Reproducir"><svg class="i"><use href="#i-play"/></svg></button>
+        <button data-btn="PAUSE" aria-label="Pausa"><svg class="i"><use href="#i-pause"/></svg></button>
+        <button data-btn="FASTFORWARD" aria-label="Adelantar"><svg class="i"><use href="#i-ff"/></svg></button>
+      </div>
+      <div class="g g2">
+        <button data-btn="CHANNELDOWN" data-repeat>Canal −</button><button data-btn="CHANNELUP" data-repeat>Canal +</button>
+      </div>
+      <h2>Puntero de la tele</h2>
+      <div class="pad small" id="tvPad">Desliza para mover el puntero · Toca = OK</div>
+      <h2>Escribir en la tele</h2>
+      <form id="tvTypeForm">
+        <input class="t" id="tvText" placeholder="Para el buscador de la tele" enterkeyhint="send" autocomplete="off" autocapitalize="off">
+        <button>Enviar</button>
+      </form>
+      <h2>Aplicaciones de la tele</h2>
+      <div class="g g3" id="tvApps"></div>
+      <button class="flat" data-tv="forget" data-ask="¿Desvincular esta tele?">Cambiar de tele</button>
+    </div>
+  </section>
+
+  <!-- PC -->
+  <section id="tab-pc">
+    <h2>Apagar el PC en…</h2>
+    <div class="g g4">
+      <button data-timer="15">15 min</button><button data-timer="30">30 min</button><button data-timer="60">1 hora</button><button data-timer="90">1 h 30</button>
+    </div>
+    <h2>Ahora</h2>
+    <div class="g">
+      <button class="bad" data-power="shutdown" data-ask="¿Apagar el PC? Se cerrarán los programas abiertos."><svg class="i"><use href="#i-power"/></svg>Apagar el PC</button>
+    </div>
+    <div class="g g2">
+      <button data-power="suspend" data-ask="¿Suspender el PC? Para despertarlo hay que tocar su teclado o mouse."><svg class="i"><use href="#i-moon"/></svg>Suspender</button>
+      <button data-power="restart" data-ask="¿Reiniciar el PC? Se cerrarán los programas abiertos."><svg class="i"><use href="#i-back"/></svg>Reiniciar</button>
+    </div>
+    <p class="dim">Al apagar o reiniciar tienes 15 segundos para cancelar.</p>
+    <h2>Tenerlo a mano</h2>
+    <p class="dim">Guarda esta página en la pantalla de inicio del celular (menú del navegador → «Añadir a pantalla de inicio»). Queda como una app y no hay que volver a escanear el código.</p>
+  </section>
+</main>
+
+<nav>
+  <button class="show" data-tab="play"><svg class="i"><use href="#i-film"/></svg>Ver</button>
+  <button data-tab="mouse"><svg class="i"><use href="#i-mouse"/></svg>Mouse</button>
+  <button data-tab="keys"><svg class="i"><use href="#i-kb"/></svg>Teclado</button>
+  <button data-tab="tv"><svg class="i"><use href="#i-tv"/></svg>Tele</button>
+  <button data-tab="pc"><svg class="i"><use href="#i-power"/></svg>PC</button>
+</nav>
+
+<div id="toast"></div>
+
+<div class="cover" id="login" hidden>
+  <h1>Vincular este celular</h1>
+  <p class="dim">Se hace una sola vez. En el PC abre el ícono <b>Control remoto</b> del escritorio y escanea el código con la cámara, o escribe aquí el PIN que aparece:</p>
+  <form id="pinForm">
+    <input class="t code" id="pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="000000">
+    <p class="err" id="pinError"></p>
+    <button class="main">Entrar</button>
+  </form>
+</div>
+
+<div class="cover" id="lost" hidden>
+  <div class="spin"></div>
+  <h1>No encuentro tu PC</h1>
+  <p class="dim" id="lostText">Lo sigo buscando. Revisa que:</p>
+  <ul class="dim">
+    <li>El celular esté en la <b>WiFi de la casa</b>, no con datos móviles ni en la red de invitados.</li>
+    <li>El PC esté <b>encendido</b>. Si se durmió, toca su teclado o mouse.</li>
+    <li>En el PC esté funcionando el control: doble clic en el ícono <b>Control remoto</b>.</li>
+  </ul>
+  <button class="flat" id="lostHide">Volver a los botones</button>
+</div>
+
+<script>
+'use strict';
+const UI = '__UI__';
+const $ = (s) => document.querySelector(s), $$ = (s) => document.querySelectorAll(s);
+const on = (s, type, f) => $$(s).forEach((el) => el.addEventListener(type, (e) => f(el, e)));
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* modo privado */ } },
+};
+const random = (bytes) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/* ---- SHA-256 (el navegador solo trae el suyo en páginas https) ---- */
+const sha256 = (() => {
+  const K = [], H0 = [];
+  for (let n = 2; K.length < 64; n++) {
+    let prime = true;
+    for (let d = 2; d * d <= n; d++) if (n % d === 0) { prime = false; break; }
+    if (!prime) continue;
+    const bits = (x) => ((x - Math.floor(x)) * 4294967296) | 0;
+    if (H0.length < 8) H0.push(bits(Math.sqrt(n)));
+    K.push(bits(Math.cbrt(n)));
+  }
+  const rot = (x, n) => (x >>> n) | (x << (32 - n));
+  return (bytes) => {
+    const size = bytes.length, data = new Uint8Array(((size + 72) >> 6) << 6), view = new DataView(data.buffer);
+    data.set(bytes); data[size] = 128; view.setUint32(data.length - 4, size * 8);
+    const h = H0.slice(), w = new Int32Array(64);
+    for (let p = 0; p < data.length; p += 64) {
+      for (let i = 0; i < 64; i++) {
+        if (i < 16) { w[i] = view.getInt32(p + i * 4); continue; }
+        const a = w[i - 15], b = w[i - 2];
+        w[i] = w[i - 16] + (rot(a, 7) ^ rot(a, 18) ^ (a >>> 3)) + w[i - 7] + (rot(b, 17) ^ rot(b, 19) ^ (b >>> 10));
+      }
+      let [a, b, c, d, e, f, g, k] = h;
+      for (let i = 0; i < 64; i++) {
+        const t = (k + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+        const u = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        k = g; g = f; f = e; e = (d + t) | 0; d = c; c = b; b = a; a = (t + u) | 0;
+      }
+      [a, b, c, d, e, f, g, k].forEach((v, i) => { h[i] = (h[i] + v) | 0; });
+    }
+    const out = new Uint8Array(32), o = new DataView(out.buffer);
+    h.forEach((v, i) => o.setInt32(i * 4, v));
+    return out;
+  };
+})();
+function proof(key, ...parts) {  // HMAC-SHA256
+  const enc = new TextEncoder(), pad = new Uint8Array(64), k = enc.encode(key);
+  pad.set(k.length > 64 ? sha256(k) : k);
+  const join = (x, y) => { const r = new Uint8Array(x.length + y.length); r.set(x); r.set(y, x.length); return r; };
+  const inner = sha256(join(pad.map((b) => b ^ 0x36), enc.encode(parts.join('|'))));
+  return [...sha256(join(pad.map((b) => b ^ 0x5c), inner))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/* ---- Conexión con el PC: se arma sola y se rearma sola ---- */
+const page = random(8);
+let key = (location.hash.match(/k=([\w-]+)/) || [])[1] || store.get('key');
+let ws, nonce, mine, ready = false, tries = 0, retry, seen = 0, pinged = 0, brokenAt = 0, searching = false, number = 0;
+const waiting = new Map();  // órdenes que el PC todavía no confirma
+const time = () => performance.now();
+
+function remember(k) {  // la clave va también en la dirección, así un favorito o ícono la conserva
+  key = k; store.set('key', k);
+  history.replaceState(null, '', k ? '#k=' + k : location.pathname);
+}
+if (key) remember(key);
+
+const raw = (message) => { if (ws.readyState === 1) ws.send(JSON.stringify(message)); };
+
+function connect() {
+  clearTimeout(retry);
+  if (ws) drop(ws);
+  ready = false; nonce = mine = null;
+  const socket = ws = new WebSocket(`ws://${location.host}/ws`);
+  socket.onclose = () => broken(socket);
+  socket.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    seen = time();
+    if (receive[m.t]) receive[m.t](m);
+  };
+  setTimeout(() => { if (socket === ws && !nonce) broken(socket); }, 3000);
+  show();
+}
+
+function drop(socket) { socket.onmessage = socket.onclose = null; socket.close(); }
+
+function broken(socket) {
+  if (socket !== ws) return;
+  drop(socket);
+  ready = false; brokenAt = brokenAt || time();
+  clearTimeout(retry);
+  retry = setTimeout(connect, Math.min(250 * 2 ** tries++, 3000));
+  if (tries >= 3 && key) search();
+  show();
+}
+
+const receive = {
+  hello(m) {
+    if (m.ui !== UI && store.get('ui') !== m.ui) {  // hay una versión nueva de esta página
+      store.set('ui', m.ui);
+      return location.reload();
+    }
+    nonce = m.nonce; $('#pcName').textContent = m.name;
+    if (key) authenticate(); else login();
+  },
+  key(m) { remember(m.key); authenticate(); },
+  denied(m) { if (m.forget) remember(null); login(m.error); },
+  ok(m) {
+    if (m.mac !== proof(key, 'pc', nonce, mine)) return ws.close();  // no es tu PC
+    store.set('pc', JSON.stringify({ ips: m.ips, port: m.port, name: $('#pcName').textContent }));
+    ready = true; tries = 0; brokenAt = 0; pads.forEach((p) => p.reset());
+    $('#login').hidden = $('#lost').hidden = true;
+    for (const w of waiting.values()) { w.sent = time(); raw(w.message); }
+    if (current === 'tv') act('tv', { action: 'open' });
+    show();
+  },
+  ack(m) { waiting.delete(m.n); },
+  m() { pads.forEach((p) => p.delivered()); },
+  state: showState, tv: showTV,
+  say(m) { toast(m.text, m.bad); },
+};
+function authenticate() {
+  mine = random(16);
+  raw({ t: 'auth', page, nonce: mine, mac: proof(key, 'celular', nonce, mine) });
+}
+
+/* Envía una orden. Si la conexión justo se cortó, sale apenas vuelva. */
+function act(what, args) {
+  if (!key) return;
+  const message = { t: 'do', n: ++number, do: what, ...args };
+  waiting.set(number, { message, at: time(), sent: time() });
+  if (ready) raw(message);
+  else if (ws.readyState > 1) connect();  // estaba esperando para reintentar: que sea ahora
+}
+
+setInterval(() => {
+  if (document.hidden) return;
+  const now = time();
+  for (const [n, w] of waiting) {
+    if (now - w.at > 4500) { waiting.delete(n); toast('No llegó al PC. Intenta de nuevo.', true); }
+    else if (ready && now - w.sent > 1500) return connect();  // no la confirmó: conexión muerta
+  }
+  if (ready && now - seen > 4500) connect();  // no contestó dos saludos seguidos: se cortó
+  else if (ready && now - pinged > 2000) { pinged = now; raw({ t: 'ping' }); }
+  show();
+}, 500);
+
+function wake() {  // al volver a mirar el celular
+  if (document.hidden) return;
+  tries = 0;
+  if (!ready || time() - seen > 2000) connect();
+  else { pinged = time(); raw({ t: 'ping' }); }
+}
+document.addEventListener('visibilitychange', wake);
+addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
+addEventListener('online', wake);
+
+/* Si el PC cambió de dirección, lo busca en la WiFi y se pasa a la nueva. */
+async function search() {
+  if (searching || document.hidden) return;
+  searching = true;
+  const pc = JSON.parse(store.get('pc') || '{}'), port = pc.port || location.port || 80, n = random(8);
+  const expected = proof(key, 'ping', n);
+  const probe = async (host) => {
+    const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 1800);
+    try {
+      const reply = await (await fetch(`http://${host}:${port}/ping?n=${n}`, { signal: abort.signal, cache: 'no-store' })).json();
+      return reply.mac === expected ? (reply.ips.includes(host) ? host : reply.ips[0]) : null;
+    } catch (e) { return null; } finally { clearTimeout(timer); }
+  };
+  const first = async (hosts) => {
+    const todo = [...hosts];
+    let found = null;
+    const worker = async () => { while (todo.length && !found && !ready) found = (await probe(todo.shift())) || found; };
+    await Promise.all(Array.from({ length: 48 }, worker));
+    return found;
+  };
+  const known = new Set([location.hostname, ...(pc.ips || [])]);
+  const nets = new Set([...known].filter((h) => /^\d+(\.\d+){3}$/.test(h)).map((h) => h.replace(/\d+$/, '')));
+  const near = [...known, ...(pc.name ? [pc.name.toLowerCase() + '.local'] : [])];
+  const host = await first(near) || await first([...nets].flatMap((net) => Array.from({ length: 254 }, (_, i) => net + (i + 1))));
+  if (host && !ready) {
+    if (host === location.hostname) connect();
+    else location.replace(`http://${host}:${port}/#k=${key}`);
+  }
+  setTimeout(() => { searching = false; }, 8000);
+}
+
+/* ---- Pantalla ---- */
+let toastTimer;
+function toast(text, bad) {
+  const el = $('#toast');
+  el.textContent = text; el.className = bad ? 'show bad' : 'show';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = bad ? 'bad' : ''; }, bad ? 3500 : 1700);
+}
+const buzz = () => navigator.vibrate && navigator.vibrate(10);
+
+function login(error) {
+  $('#login').hidden = false; $('#lost').hidden = true;
+  $('#pinError').textContent = error || '';
+}
+let hideLost = false;
+function show() {
+  const gone = brokenAt ? time() - brokenAt : 0, lost = !ready && gone > 7000;
+  document.body.classList.toggle('on', ready); document.body.classList.toggle('lost', lost);
+  $('#status').textContent = ready ? '' : lost ? 'sin conexión' : gone > 1200 ? 'reconectando…' : '';
+  if (ready) hideLost = false;
+  $('#lost').hidden = !lost || hideLost || !$('#login').hidden;
+}
+$('#lostHide').onclick = () => { hideLost = true; show(); };
+
+const clock = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
+const fill = (range) => range.style.setProperty('--v', 100 * (range.value - range.min) / (range.max - range.min) + '%');
+const touched = {};  // mientras se arrastra una barra, no se le mueve de abajo del dedo
+const free = (id) => time() - (touched[id] || -9999) > 1500;
+
+function showState(m) {
+  const now = m.media;
+  $('#title').textContent = now ? now.title || 'Reproduciendo' : 'Nada reproduciéndose';
+  $('#artist').textContent = now ? now.artist : 'Los botones funcionan igual';
+  $('#playIcon').setAttribute('href', now && now.playing ? '#i-pause' : '#i-play');
+  $('#seekBox').hidden = !(now && now.seek);
+  if (now && now.seek && free('seek')) {
+    $('#seek').max = now.dur; $('#seek').value = now.pos; fill($('#seek'));
+    $('#pos').textContent = clock(now.pos); $('#dur').textContent = clock(now.dur);
+  }
+  if (m.volume && free('volume')) { $('#volume').value = m.volume.level; $('#level').textContent = m.volume.level; fill($('#volume')); }
+  $('#mute use').setAttribute('href', m.volume && m.volume.mute ? '#i-mute' : '#i-vol');
+  const reasons = { locked: 'El PC está bloqueado o mostrando un aviso de permisos. Hay que desbloquearlo ahí para poder controlarlo.',
+    admin: 'La ventana que está adelante se abrió como administrador y Windows no deja controlarla desde aquí. Prueba «Otra ventana».' };
+  $('#noteBlocked').hidden = !m.blocked; $('#noteBlocked').textContent = reasons[m.blocked] || '';
+  $('#noteClosing').hidden = m.closing == null; $('#noteClosing span').textContent = `El PC se cierra en ${m.closing} s`;
+  $('#noteTimer').hidden = m.timer == null; $('#noteTimer span').textContent = 'El PC se apagará en ' + clock(m.timer || 0);
+}
+
+function showTV(m) {
+  $$('[data-step]').forEach((el) => { el.hidden = !el.dataset.step.split(' ').includes(m.step); });
+  $('#tvError').textContent = m.error || '';
+  $('#tvName').textContent = m.name || 'Tele LG';
+  $('#tvOff').hidden = m.step !== 'ready'; $('#tvOn').hidden = m.step === 'ready';
+  $('#tvOn span').textContent = m.step === 'waking' ? 'Encendiendo…' : 'Encender';
+  if (m.step === 'code' && !$('#tvCode').value && current === 'tv') $('#tvCode').focus();
+  if (m.step === 'none') $('#tvCode').value = '';
+  const buttons = (box, items, action, value) => {
+    box.textContent = '';
+    for (const item of items) {
+      const b = document.createElement('button');
+      b.textContent = action === 'pair' ? `${item.name} · ${item.host}` : item.name;
+      b.onclick = () => { buzz(); act('tv', { action, value: item[value] }); };
+      box.append(b);
+    }
+  };
+  buttons($('#tvFound'), m.found || [], 'pair', 'host');
+  const favorite = (a) => { const i = ['netflix', 'youtube', 'prime', 'disney', 'max', 'hdmi'].findIndex((x) => a.name.toLowerCase().includes(x)); return i < 0 ? 99 : i; };
+  buttons($('#tvApps'), [...(m.apps || [])].sort((a, b) => favorite(a) - favorite(b)), 'app', 'id');
+}
+
+/* ---- Botones ---- */
+let current = 'play';
+on('nav button', 'click', (b) => {
+  current = b.dataset.tab;
+  $$('nav button').forEach((x) => x.classList.toggle('show', x === b));
+  $$('main section').forEach((s) => s.classList.toggle('show', s.id === 'tab-' + current));
+  $('main').scrollTop = 0;
+  if (current === 'tv' && ready) act('tv', { action: 'open' });
+});
+document.addEventListener('contextmenu', (e) => { if (!e.target.matches('input')) e.preventDefault(); });
+
+function run(b) {
+  const d = b.dataset;
+  if (d.ask && !confirm(d.ask)) return;
+  buzz();
+  if (d.key) act('key', { key: d.key });
+  else if (d.media) act('media', { action: d.media, value: +(d.value || 0) });
+  else if (d.vol) act('volume', { delta: +d.vol });
+  else if (d.open) { act('open', { what: d.open }); toast('Abriendo en el PC…'); }
+  else if (d.power) act('power', { action: d.power });
+  else if (d.timer) act('power', { action: 'timer', minutes: +d.timer });
+  else if (d.btn) act('tv', { action: 'button', value: d.btn });
+  else if (d.tv) act('tv', { action: d.tv });
+}
+const actions = '[data-key],[data-media],[data-vol],[data-open],[data-power],[data-timer],[data-btn],[data-tv]';
+on(actions, 'click', (b) => { if (!b.repeated) run(b); b.repeated = false; });
+on('[data-repeat]', 'pointerdown', (b) => {  // mantener apretado repite
+  b.repeated = false;
+  let timer = setTimeout(function again() { b.repeated = true; run(b); timer = setTimeout(again, 130); }, 420);
+  const stop = () => { clearTimeout(timer); ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => b.removeEventListener(t, stop)); };
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => b.addEventListener(t, stop));
+});
+const capture = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch (err) { /* ya levantó el dedo */ } };
+on('[data-hold]', 'pointerdown', (b, e) => {
+  capture(b, e); b.classList.add('held'); buzz(); act('button', { button: b.dataset.hold, action: 'down' });
+  const up = () => { b.classList.remove('held'); act('button', { button: b.dataset.hold, action: 'up' });
+    b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up); };
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+});
+
+let volumeTimer;
+$('#volume').oninput = (e) => {
+  touched.volume = time(); fill(e.target); $('#level').textContent = e.target.value;
+  volumeTimer = volumeTimer || setTimeout(() => { volumeTimer = null; act('volume', { level: +e.target.value }); }, 80);
+};
+$('#mute').onclick = () => { buzz(); act('volume', { mute: true }); };
+$('#seek').oninput = (e) => { touched.seek = time(); fill(e.target); $('#pos').textContent = clock(e.target.value); };
+$('#seek').onchange = (e) => { touched.seek = time(); act('media', { action: 'seek', value: +e.target.value }); };
+$('#speed').value = store.get('speed') || 1.4; fill($('#speed'));
+$('#speed').oninput = (e) => { store.set('speed', e.target.value); fill(e.target); };
+
+const form = (id, f) => $(id).addEventListener('submit', (e) => { e.preventDefault(); f(); });
+form('#openForm', () => { const v = $('#openText').value.trim(); if (v) { act('open', { what: v }); $('#openText').value = ''; $('#openText').blur(); toast('Abriendo en el PC…'); } });
+form('#typeForm', () => { act('type', { text: $('#typeText').value, enter: $('#typeEnter').checked }); $('#typeText').value = ''; });
+form('#pinForm', () => raw({ t: 'pin', pin: $('#pin').value.trim() }));
+form('#tvHostForm', () => act('tv', { action: 'pair', value: $('#tvHost').value.trim() }));
+form('#tvCodeForm', () => { act('tv', { action: 'code', value: $('#tvCode').value }); $('#tvCode').blur(); });
+form('#tvTypeForm', () => { if ($('#tvText').value) act('tv', { action: 'type', value: $('#tvText').value }); $('#tvText').value = ''; });
+
+/* ---- Panel táctil: junta el movimiento y manda solo lo que la WiFi alcanza a entregar ---- */
+function touchpad(el, extra, tap) {
+  const fingers = new Map(), acc = { x: 0, y: 0, sx: 0, sy: 0 };
+  let flying = 0, most = 0, travel = 0, start = 0, last = 0, frame = null;
+  const take = (k, unit = 1) => { const n = Math.trunc(acc[k] / unit); acc[k] -= n * unit; return n; };
+  const flush = () => {
+    frame = null;
+    if (!ready || flying >= 2) return;
+    const m = { t: 'm', x: take('x'), y: take('y'), sx: take('sx', 24) * 120, sy: take('sy', 24) * 120, ...extra };
+    if (m.x || m.y || m.sx || m.sy) { flying++; raw(m); }
+  };
+  const later = () => { frame = frame || requestAnimationFrame(flush); };
+  el.addEventListener('pointerdown', (e) => {
+    capture(el, e);
+    if (!fingers.size) { most = travel = 0; start = e.timeStamp; }
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); most = Math.max(most, fingers.size); last = e.timeStamp;
+  });
+  el.addEventListener('pointermove', (e) => {
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    const dx = e.clientX - f.x, dy = e.clientY - f.y, dt = Math.max(4, e.timeStamp - last);
+    f.x = e.clientX; f.y = e.clientY; last = e.timeStamp; travel += Math.abs(dx) + Math.abs(dy);
+    if (fingers.size > 1) { acc.sx -= dx / fingers.size; acc.sy += dy / fingers.size; }
+    else if (most === 1) {  // despacio = preciso; rápido = cruza la pantalla
+      const gain = $('#speed').value * (1 + 1.6 * Math.min(2, Math.hypot(dx, dy) / dt));
+      acc.x += dx * gain; acc.y += dy * gain;
+    }
+    later();
+  });
+  const up = (e) => {
+    if (!fingers.delete(e.pointerId) || fingers.size) return;
+    if (e.type === 'pointerup' && travel < 10 && e.timeStamp - start < 320) { buzz(); tap(most); }
+  };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  return { reset() { flying = 0; Object.keys(acc).forEach((k) => { acc[k] = 0; }); }, delivered() { flying = Math.max(0, flying - 1); later(); } };
+}
+const pads = [
+  touchpad($('#pad'), {}, (n) => act('button', { button: n > 1 ? 'right' : 'left' })),
+  touchpad($('#tvPad'), { tv: 1 }, () => act('tv', { action: 'click' })),
+];
+
+showTV({ step: 'none' });
+connect();
+</script>
+</body>
+</html>

@@ -2,6 +2,7 @@
 
 Sirve para comprobar en un navegador real (Edge/Chrome) si las órdenes del control
 remoto llegan de verdad: movimientos del mouse, clics, teclas, pausa, pantalla completa.
+Teclas de la página: f = pantalla completa, espacio = pausa, flechas = 5 s, i = cuadro de texto.
 """
 import io
 import json
@@ -24,6 +25,7 @@ PAGE = """<!doctype html><meta charset="utf-8"><title>Video de prueba</title>
  .quieto{cursor:none}
 </style>
 <div id="box"><video id="v" src="/tono.wav" loop style="width:100%;height:100%"></video></div>
+<input id="caja" size="40">
 <div style="height:3000px">contenido</div>
 <script>
 const log=(t,d={})=>fetch('/ev',{method:'POST',body:JSON.stringify({t,fs:!!document.fullscreenElement,...d})}).catch(()=>{});
@@ -37,8 +39,14 @@ addEventListener('mousemove',e=>{
 addEventListener('mousedown',e=>log('mousedown',{b:e.button}));
 addEventListener('mouseup',e=>log('mouseup',{b:e.button}));
 addEventListener('wheel',e=>log('wheel',{dy:e.deltaY}));
+const caja=document.getElementById('caja');
+caja.addEventListener('input',()=>log('texto',{v:caja.value}));
+addEventListener('pagehide',()=>navigator.sendBeacon('/ev',JSON.stringify({t:'cerrada'})));
 addEventListener('keydown',e=>{
   log('keydown',{k:e.key,c:e.ctrlKey,a:e.altKey});
+  if(e.key==='Escape') caja.blur();
+  if(e.target===caja) return;
+  if(e.key==='i'){e.preventDefault(); caja.value=''; caja.focus(); log('caja')}
   if(e.key==='f'){document.fullscreenElement?document.exitFullscreen():box.requestFullscreen()}
   if(e.key===' '){e.preventDefault(); v.paused?v.play():v.pause()}
   if(e.key==='ArrowRight') v.currentTime+=5;
@@ -123,14 +131,20 @@ class Reproductor:
     def abrir(self, nombre):
         exe = next(p for p in self.NAVEGADORES[nombre] if os.path.exists(p))
         perfil = tempfile.mkdtemp(prefix=f"perfil-{nombre}-")
-        marca = self.marca()
-        self.proc = subprocess.Popen([
+        self.orden = [
             exe, f"--user-data-dir={perfil}", "--no-first-run", "--no-default-browser-check",
             "--autoplay-policy=no-user-gesture-required", "--disable-sync",
-            "--disable-features=msEdgeSidebarV2,msHubApps,EdgeFirstRun",
-            "--window-position=0,0", "--window-size=1000,700", "--new-window",
+            "--disable-features=msEdgeSidebarV2,msHubApps,EdgeFirstRun"]
+        marca = self.marca()
+        self.proc = subprocess.Popen([
+            *self.orden, "--window-position=0,0", "--window-size=1000,700", "--new-window",
             f"http://127.0.0.1:{self.puerto}/"])
         return self.esperar("listo", marca, 40)
+
+    def otra_pestaña(self):
+        marca = self.marca()
+        subprocess.Popen([*self.orden, f"http://127.0.0.1:{self.puerto}/?anuncio"])
+        return self.esperar("listo", marca, 20)
 
     def cerrar(self):
         if self.proc:

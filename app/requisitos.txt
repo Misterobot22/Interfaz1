@@ -1,0 +1,10 @@
+# Control directo del reproductor de Windows. Es lo único que se descarga; sin esto
+# el control funciona igual, con las teclas multimedia.
+winrt-Windows.Media.Control==4!10.0.28000.3231; python_version >= "3.11"
+winrt-Windows.Foundation==4!10.0.28000.3231; python_version >= "3.11"
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231; python_version >= "3.11"
+winrt-Windows.Storage.Streams==4!10.0.28000.3231; python_version >= "3.11"
+winrt-Windows.Media.Control==3.2.1; python_version < "3.11"
+winrt-Windows.Foundation==3.2.1; python_version < "3.11"
+winrt-Windows.Foundation.Collections==3.2.1; python_version < "3.11"
+winrt-Windows.Storage.Streams==3.2.1; python_version < "3.11"

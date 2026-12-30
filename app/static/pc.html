@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icon.png">
+<title>Control remoto</title>
+<style>
+  :root { --bg: #0e1014; --card: #181b22; --line: #2b313d; --text: #eceef3; --dim: #98a1b2; --accent: #4f8cff; --ok: #3fbf7f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); display: flex; align-items: center; justify-content: center;
+    padding: 28px; font: 17px/1.5 "Segoe UI", system-ui, sans-serif; }
+  .box { display: grid; grid-template-columns: 340px 1fr; gap: 44px; max-width: 900px; align-items: center; }
+  #qr { background: #fff; border-radius: 22px; padding: 10px; } #qr svg { display: block; width: 100%; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 14px; } ol { padding-left: 22px; margin: 0 0 20px; } li { margin-bottom: 9px; }
+  .dim { color: var(--dim); font-size: 15px; } a { color: var(--accent); }
+  #status { display: inline-flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 7px 16px; margin-bottom: 18px; font-size: 15px; }
+  #status i { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); } #status.on i { background: var(--ok); }
+  .data { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  .data div { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 9px 16px; }
+  .data b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; user-select: all; }
+  details { border-top: 1px solid var(--line); padding: 12px 0; } summary { cursor: pointer; } details ul { padding-left: 20px; margin: 8px 0; }
+  button { font: inherit; font-size: 15px; color: var(--text); background: #232833; border: 0; border-radius: 11px; padding: 9px 16px; cursor: pointer; }
+  @media (max-width: 760px) { .box { grid-template-columns: 1fr; } #qr { max-width: 320px; } }
+</style>
+</head>
+<body>
+<div class="box">
+  <div>
+    <div id="qr"></div>
+  </div>
+  <div>
+    <div id="status"><i></i><span>Cargando…</span></div>
+    <h1>Escanea este código con el celular</h1>
+    <ol>
+      <li>El celular tiene que estar en la <b>misma WiFi</b> que este PC.</li>
+      <li>Abre la cámara, apunta al código y toca el enlace.</li>
+      <li>Guarda la página en la <b>pantalla de inicio</b> o en favoritos. No hay que volver a escanear.</li>
+    </ol>
+    <div class="data">
+      <div><span class="dim">Dirección</span><b id="url"></b></div>
+      <div><span class="dim">PIN</span><b id="pin"></b></div>
+    </div>
+    <details>
+      <summary>¿No abre en el celular?</summary>
+      <ul class="dim">
+        <li>Apaga los datos móviles un momento y revisa que no estés en la red de invitados.</li>
+        <li id="others" hidden>Este PC tiene más de una red. Prueba con otra: <span></span></li>
+        <li>Si tienes otro antivirus además del de Windows, permite el programa «Python» en su cortafuegos.</li>
+        <li>Vuelve a abrir <b>INSTALAR</b> y responde <b>Sí</b> cuando Windows pida permiso.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>Quitar el acceso a los celulares vinculados</summary>
+      <p class="dim">Cambia el código y el PIN. Cada celular tendrá que escanear de nuevo.</p>
+      <button id="unlink">Desvincular todos</button>
+    </details>
+    <p class="dim">Puedes cerrar esta ventana: el control sigue funcionando.</p>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+let wanted = '', shown = '';
+async function load() {
+  let text = 'El control no está funcionando. Ábrelo desde el ícono del escritorio.', on = false;
+  try {
+    const d = await (await fetch('/pc/info?address=' + wanted, { cache: 'no-store' })).json();
+    if (d.qr !== shown) { $('#qr').innerHTML = shown = d.qr; }
+    $('#url').textContent = d.url; $('#pin').textContent = d.pin;
+    on = d.phones > 0;
+    text = on ? (d.phones === 1 ? 'Celular conectado' : d.phones + ' celulares conectados') : 'Listo, esperando al celular';
+    const others = d.addresses.filter((a) => a !== d.address);
+    $('#others').hidden = !others.length; $('#others span').textContent = '';
+    for (const a of others) {
+      const link = document.createElement('a');
+      link.href = '#'; link.textContent = a; link.onclick = (e) => { e.preventDefault(); wanted = a; load(); };
+      $('#others span').append(link, ' ');
+    }
+  } catch (e) { /* se avisa abajo */ }
+  $('#status span').textContent = text; $('#status').className = on ? 'on' : '';
+}
+$('#unlink').onclick = async () => {
+  if (!confirm('¿Desvincular todos los celulares?')) return;
+  await fetch('/pc/unlink', { method: 'POST', headers: { 'X-Panel': '1' } });
+  load();
+};
+load(); setInterval(load, 2000);
+</script>
+</body>
+</html>

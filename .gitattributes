@@ -1,0 +1,9 @@
+# Windows necesita estos archivos con sus propios fines de línea: se guardan tal cual.
+*.bat -text
+*.ps1 -text
+
+# Lo que no hace falta en la descarga
+.github export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore
+tests export-ignore

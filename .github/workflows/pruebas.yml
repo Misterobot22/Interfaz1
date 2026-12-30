@@ -1,0 +1,72 @@
+name: Pruebas
+on:
+  push:
+    paths: ["app/**", "tests/**", "INSTALAR.bat", ".github/workflows/pruebas.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  celular-y-tele:
+    name: Celular y tele (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.15"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -q websockets
+      - run: python -m unittest discover -s tests
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium webkit
+      - run: node tests/celular.test.js
+      - run: node tests/celular.test.js
+        env:
+          BROWSER: webkit
+
+  windows:
+    name: Windows (Python ${{ matrix.python }})
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13", "3.15"]
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Tarjeta de sonido virtual, para probar el volumen
+        uses: LABSN/sound-ci-helpers@v1
+        continue-on-error: true
+      - name: Instalar sobre la versión anterior
+        run: tests\windows\instalacion.ps1
+      - name: Manejar un video con Edge y Chrome
+        if: ${{ !cancelled() }}
+        run: tests\windows\como_usuario.ps1 "python tests\windows\test_control.py" 10
+      - name: Avisar cuando Windows no deja controlar nada
+        if: ${{ !cancelled() }}
+        run: |
+          $politica = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+          Set-ItemProperty $politica ConsentPromptBehaviorAdmin 2
+          Set-ItemProperty $politica PromptOnSecureDesktop 1
+          tests\windows\como_usuario.ps1 "python tests\windows\test_control.py aviso" 2
+          $aviso = $LASTEXITCODE
+          Get-Process consent -ErrorAction SilentlyContinue | Stop-Process -Force
+          Set-ItemProperty $politica ConsentPromptBehaviorAdmin 0
+          tests\windows\como_usuario.ps1 "python tests\windows\test_control.py bloqueo" 2
+          exit ($aviso + $LASTEXITCODE)
+      - name: Reinstalar y desinstalar
+        if: ${{ !cancelled() }}
+        run: tests\windows\instalacion.ps1 -Parte desinstalar

@@ -1,6 +1,4 @@
-.pin
 __pycache__/
 *.pyc
-tv.json
-acceso.txt
 *.log
+node_modules/
