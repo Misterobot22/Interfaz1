@@ -1,7 +1,7 @@
 """Prueba el control ya instalado en un Windows de verdad, manejando Edge y Chrome con un video.
 
 Se corre sin permisos de administrador, igual que el programa (ver como_usuario.ps1):
-    python tests/windows/test_control.py [navegadores|ventanas|estabilidad|bloqueo]
+    python tests/windows/test_control.py [navegadores|ventanas|estabilidad|tele|bloqueo]
 """
 import ctypes
 import json
@@ -345,6 +345,14 @@ def estabilidad():
 
 
 # --- Cuando Windows no deja controlar nada ----------------------------------------------------------
+def tele():
+    celu, pasos = Control(), []
+    celu.send(t="do", n=1, do="tv", action="search")
+    while pasos[-1:] != ["none"] or "searching" not in pasos:
+        pasos.append(celu.get("tv", 20)["step"])
+    revisar("buscar la tele termina y el celular sigue conectado", celu.ver(), pasos)
+
+
 def bloqueo():
     celu = Control()
     user32.LockWorkStation()

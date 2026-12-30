@@ -31,7 +31,6 @@ class Config:
         self._lock = threading.RLock()
         self.data = self._load()
         defaults = {
-            "id": secrets.token_hex(4),
             "key": secrets.token_urlsafe(16),
             "pin": new_pin(),
             "port": DEFAULT_PORT,

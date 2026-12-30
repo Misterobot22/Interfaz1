@@ -111,6 +111,17 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
     Revisar 'cerrar un aviso viejo del cortafuegos no vuelve a bloquear' (-not $nuevas) (($nuevas | ForEach-Object Name) -join '; ')
     $desde = Desde-Otro-Equipo
     Revisar 'otro equipo sigue llegando' ($desde -eq 'control-remoto') $desde
+
+    # Buscar la tele no puede despertar el aviso del cortafuegos: dejaría afuera al celular
+    Anotar (Como-Persona 'python tests\windows\test_control.py tele')
+    $nuevas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
+    $desde = Desde-Otro-Equipo
+    Revisar 'después de buscar la tele, el celular sigue llegando' (-not $nuevas -and $desde -eq 'control-remoto') "$desde $(($nuevas | ForEach-Object Name) -join '; ')"
+    $ip = (Get-NetRoute 0.0.0.0/0 | Get-NetIPAddress -AddressFamily IPv4)[0].IPAddress
+    Como-Persona "start `"`" /wait `"$pythonw`" -c `"import socket; s = socket.socket(2, 2); s.bind(('$ip', 0)); s.settimeout(3); s.sendto(b'x', ('239.255.255.250', 1900)); s.recvfrom(9)`"" | Out-Null
+    $nuevas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
+    Anotar "INFO  si preguntara desde un puerto cualquiera, Windows crea $($nuevas.Count) bloqueos y desde otro equipo: $(Desde-Otro-Equipo)"
+    $nuevas | Remove-NetFirewallRule
     Revisar 'el control de videos quedó instalado' (Test-Path "$Destino\lib\winrt\windows\media\control")
     Anotar ('INFO  registro: ' + ((Get-Content "$Destino\registro.log" -Encoding UTF8) -join ' / '))
     Terminar
@@ -141,7 +152,7 @@ if ($codigo) { Anotar $salida }
 $quedan = @(Get-ChildItem $Destino -Force | ForEach-Object Name)
 Revisar 'deja solo los archivos de la persona' ("$quedan" -eq 'algo mio.txt') "$quedan"
 Revisar 'quita accesos, ficha, permiso y procesos' (-not ((Test-Path $Inicio) -or (Test-Path $Escritorio) -or (Test-Path $Ficha) -or (Copias) -or
-        (Get-NetFirewallRule -Name 'ControlRemoto-8765' -ErrorAction SilentlyContinue)))
+        (Get-NetFirewallRule -Name 'ControlRemoto*' -ErrorAction SilentlyContinue)))
 
 # Una persona con tildes en su nombre, y su Python también
 $perfil = 'C:\José Ñandú'

@@ -71,20 +71,22 @@ function Buscar-Bloqueos($carpeta) {
 }
 
 function Falta-Permiso($carpeta) {
-    -not (Get-NetFirewallRule -Name $Regla -ErrorAction SilentlyContinue) -or [bool](Buscar-Bloqueos $carpeta)
+    @(Get-NetFirewallRule -Name "$Regla*" -ErrorAction SilentlyContinue).Count -lt 2 -or [bool](Buscar-Bloqueos $carpeta)
 }
 
 function Abrir-Cortafuegos($carpeta) {
     Cerrar-Cortafuegos
-    New-NetFirewallRule -Name $Regla -DisplayName $Nombre -Description 'Deja que el celular se conecte desde la red de la casa.' `
-        -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Puerto -RemoteAddress LocalSubnet -Profile Any | Out-Null
+    foreach ($protocolo in 'TCP', 'UDP') {  # TCP para el celular, UDP para buscar la tele
+        New-NetFirewallRule -Name "$Regla-$protocolo" -DisplayName $Nombre -Direction Inbound -Action Allow -Protocol $protocolo `
+            -LocalPort $Puerto -RemoteAddress LocalSubnet -Profile Any -Description 'Solo desde la red de la casa.' | Out-Null
+    }
     $bloqueos = @(Buscar-Bloqueos $carpeta)
     Get-NetFirewallRule -Direction Inbound -Action Block -ErrorAction SilentlyContinue |
         Where-Object { $bloqueos -contains $_.Name } | Remove-NetFirewallRule
 }
 
 function Cerrar-Cortafuegos {
-    Get-NetFirewallRule -Name $Regla -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    Get-NetFirewallRule -Name "$Regla*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 }
 
 function Como-Administrador([string]$accion, [string]$carpeta) {
@@ -200,7 +202,7 @@ function Instalar {
 function Quitar {
     Set-Location $env:SystemRoot  # Windows no borra una carpeta en la que alguien está parado
     Detener-Copias
-    if (Get-NetFirewallRule -Name $Regla -ErrorAction SilentlyContinue) {
+    if (Get-NetFirewallRule -Name "$Regla*" -ErrorAction SilentlyContinue) {
         try { Como-Administrador 'cerrar-cortafuegos' } catch { }
     }
     foreach ($ruta in $AccesoInicio, $AccesoEscritorio, $Ficha) { if (Test-Path $ruta) { Remove-Item $ruta -Recurse -Force } }

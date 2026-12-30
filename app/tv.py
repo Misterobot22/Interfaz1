@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import unquote, urlsplit
 
 import ws
+from config import DEFAULT_PORT
 
 SEARCH_TYPE = "urn:lge-com:service:webos-second-screen:1"
 CODE_WAIT = 180  # segundos para escribir el código o aceptar en la tele
@@ -436,20 +437,31 @@ def discover(addresses):
     return sorted(found.values(), key=lambda tv: tv["host"])
 
 
+def _udp(address):
+    """Para preguntar en la red desde una de las conexiones del PC.
+
+    Usa el puerto que ya tiene permiso en el cortafuegos: con otro, Windows mostraría su aviso
+    y bloquearía el programa entero, también para el celular.
+    """
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.bind((address, DEFAULT_PORT))
+    except OSError:
+        sock.close()
+        raise
+    return sock
+
+
 def _ssdp(addresses, seconds=3.0):
     """Pregunta por la red «¿hay teles LG?» desde cada conexión del PC."""
     message = (f"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\n"
                f"MX: 1\r\nST: {SEARCH_TYPE}\r\n\r\n").encode()
     socks, found = [], {}
     for address in addresses:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            sock.bind((address, 0))
-            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
-            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(address))
-            socks.append(sock)
-        except OSError:
-            sock.close()
+        with _quiet():
+            socks.append(_udp(address))
+            socks[-1].setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+            socks[-1].setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(address))
     end, resend = time.monotonic() + seconds, 0.0
     try:
         while socks and time.monotonic() < end:
@@ -526,9 +538,8 @@ def wake(mac, addresses, host):
     """Señal de encendido (Wake-on-LAN) por todas las conexiones del PC."""
     packet = b"\xff" * 6 + bytes.fromhex(re.sub(r"[^0-9a-fA-F]", "", mac)) * 16
     for address in addresses:
-        with _quiet(), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        with _quiet(), _udp(address) as sock:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-            sock.bind((address, 0))
             for target in ("255.255.255.255", address.rsplit(".", 1)[0] + ".255", host):
                 with _quiet():
                     sock.sendto(packet, (target, 9))
