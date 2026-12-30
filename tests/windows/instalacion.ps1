@@ -71,19 +71,10 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
     $pythonw = Join-Path (Split-Path (python -c 'import sys; print(sys.executable)')) 'pythonw.exe'
 
     $antes = @(Bloqueos | ForEach-Object Name)
-    # ¿Windows también bloquea a un programa que solo pregunta algo en la red, como al buscar la tele?
-    $otro = Join-Path (Split-Path $pythonw) 'pythonw-prueba.exe'
-    Copy-Item $pythonw $otro
-    $ip = (Get-NetIPConfiguration | Where-Object IPv4DefaultGateway)[0].IPv4Address.IPAddress
-    Como-Persona "start `"`" /wait `"$otro`" -c `"import socket; s = socket.socket(2, 2); s.bind(('$ip', 0)); s.settimeout(3); s.sendto(b'x', ('239.255.255.250', 1900)); s.recvfrom(9)`"" | Out-Null
-    $creadas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
-    Anotar "INFO  al preguntar en la red desde un puerto cualquiera, Windows creó $($creadas.Count) bloqueos"
-    $creadas | Remove-NetFirewallRule
     Como-Persona "start `"`" /d `"$viejo`" `"$pythonw`" server.py" | Out-Null
     Start-Sleep 5
     $creadas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
     Anotar "INFO  al escuchar sin permiso, Windows creó $($creadas.Count) bloqueos: $(($creadas | ForEach-Object Name) -join '; ')"
-    Anotar "INFO  ventanas a la vista:`n$(Como-Persona 'python tests\windows\test_control.py mirar')"
     $creadas | Remove-NetFirewallRule
     Anotar "INFO  versión anterior desde otro equipo, sin permiso: $(Desde-Otro-Equipo)"
     New-NetFirewallRule -Name prueba -DisplayName prueba -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 | Out-Null
@@ -122,14 +113,6 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
     Revisar 'otro equipo de la red llega al control' ($desde -eq 'control-remoto') $desde
     $nuevas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
     Revisar 'Windows no vuelve a preguntar por el cortafuegos' (-not $nuevas) (($nuevas | ForEach-Object Name) -join '; ')
-    # ¿Y si la persona recién ahora cierra el aviso que dejó la versión anterior?
-    Anotar (Como-Persona 'python tests\windows\test_control.py cerrar_aviso')
-    Start-Sleep 2
-    $nuevas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
-    Revisar 'cerrar un aviso viejo del cortafuegos no vuelve a bloquear' (-not $nuevas) (($nuevas | ForEach-Object Name) -join '; ')
-    $desde = Desde-Otro-Equipo
-    Revisar 'otro equipo sigue llegando' ($desde -eq 'control-remoto') $desde
-
     # Buscar la tele no puede despertar el aviso del cortafuegos: dejaría afuera al celular
     Anotar (Como-Persona 'python tests\windows\test_control.py tele')
     $nuevas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })

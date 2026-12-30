@@ -88,42 +88,6 @@ def frente():
     return ventana(user32.GetForegroundWindow())
 
 
-def a_la_vista():
-    lista = []
-
-    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    def anotar_una(cual, _):
-        if user32.IsWindowVisible(wintypes.HWND(cual)) and ventana(cual)[1]:
-            marco = wintypes.RECT()
-            user32.GetWindowRect(wintypes.HWND(cual), ctypes.byref(marco))
-            lista.append(ventana(cual) + ((marco.left, marco.top, marco.right, marco.bottom),))
-        return True
-    user32.EnumWindows(anotar_una, 0)
-    return lista
-
-
-def mirar():
-    for cual in a_la_vista():
-        anotar(f"      {cual[1:]}{'   <- adelante' if cual[0] == frente()[0] else ''}")
-
-
-def cerrar_aviso():
-    """Como la persona que por fin cierra un aviso del cortafuegos que tenía pendiente."""
-    aviso = next((v for v in a_la_vista() if v[1].startswith("Windows Security")), None)
-    if aviso:
-        for _ in range(3):  # con ALT apretado Windows deja traer una ventana adelante
-            user32.keybd_event(0x12, 0, 0, 0)
-            user32.SetForegroundWindow(wintypes.HWND(aviso[0]))
-            user32.keybd_event(0x12, 0, 2, 0)
-            time.sleep(1)
-            if frente()[0] == aviso[0]:
-                user32.keybd_event(0x1B, 0, 0, 0)
-                user32.keybd_event(0x1B, 0, 2, 0)
-            time.sleep(1)
-        quedan = [v for v in a_la_vista() if v[0] == aviso[0]]
-        anotar(f"INFO  aviso pendiente {aviso[1:]}: {'sigue ahí' if quedan else 'cerrado'}")
-
-
 def esperar(cumple, segundos=5):
     inicio = time.time()
     while time.time() - inicio < segundos:
@@ -218,22 +182,58 @@ def navegadores():
 
 
 def experimento(celu, navegador):  # TEMPORAL
-    def cursor():
-        p = wintypes.POINT()
-        user32.GetCursorPos(ctypes.byref(p))
-        return p.x, p.y
-    bandeja = wintypes.HWND(user32.FindWindowW("Shell_TrayWnd", None))
-    nav = wintypes.HWND(navegador)
+    w, nav = wintypes, wintypes.HWND(navegador)
+
+    class INFO(ctypes.Structure):
+        _fields_ = [("tipo", w.DWORD), ("id", w.UINT), ("cuadro", w.UINT), ("flags", w.UINT), ("origen", w.HANDLE), ("destino", w.HWND),
+                    ("p", w.POINT), ("h", w.POINT), ("pr", w.POINT), ("hr", w.POINT), ("hora", w.DWORD), ("n", w.UINT),
+                    ("datos", ctypes.c_int32), ("teclas", w.DWORD), ("cuenta", ctypes.c_uint64), ("cambio", ctypes.c_int)]
+
+    class TOQUE(ctypes.Structure):
+        _fields_ = [("info", INFO), ("flags", w.DWORD), ("mask", w.DWORD), ("rc", w.RECT), ("rcr", w.RECT), ("orientacion", w.UINT), ("presion", w.UINT)]
+
+    k = ctypes.WinDLL("user32", use_last_error=True)
+
+    def tocar(x, y, soltar):
+        r = [k.InitializeTouchInjection(1, 3), ctypes.get_last_error()]
+        t = TOQUE()
+        t.info.tipo, t.info.p = 2, w.POINT(x, y)
+        for flags in (0x10000 | 2 | 4, soltar):
+            t.info.flags = flags
+            r += [k.InjectTouchInput(1, ctypes.byref(t)), ctypes.get_last_error()]
+            time.sleep(0.05)
+        return r
+
+    def encima():
+        r = k.SetWindowPos(nav, w.HWND(-1), 0, 0, 0, 0, 0x13), ctypes.get_last_error()
+        time.sleep(0.3)
+        return r
+
+    def en(x, y):
+        k.WindowFromPoint.restype, k.WindowFromPoint.argtypes = w.HWND, [w.POINT]
+        k.GetAncestor.restype = w.HWND
+        return ventana(k.GetAncestor(w.HWND(k.WindowFromPoint(w.POINT(x, y))), 2))[1:]
+
+    def minimizar_y_volver():
+        k.ShowWindowAsync(nav, 6)
+        time.sleep(0.5)
+        medio = frente()[1:]
+        k.ShowWindowAsync(nav, 9)
+        return medio
+
+    k.FindWindowW.restype = w.HWND
+    bandeja = k.FindWindowW("Shell_TrayWnd", None)
+    marco = w.RECT()
+    k.GetWindowRect(w.HWND(bandeja), ctypes.byref(marco))
+    ancho, alto = k.GetSystemMetrics(0), k.GetSystemMetrics(1)
+    anotar(f"INFO  barra de tareas: {bandeja} {ventana(bandeja)[1:] if bandeja else ''} {marco.left, marco.top, marco.right, marco.bottom}; pantalla {ancho}x{alto}; navegador {navegador}")
     formas = {
-        "alt+tab por teclas": lambda: [user32.keybd_event(k, 0, f, 0) for k, f in ((0x12, 0), (9, 0), (9, 2), (0x12, 2))],
-        "SetForegroundWindow": lambda: user32.SetForegroundWindow(nav),
-        "SwitchToThisWindow": lambda: user32.SwitchToThisWindow(nav, True),
-        "bandeja 407": lambda: user32.PostMessageW(bandeja, 0x111, wintypes.WPARAM(407), wintypes.LPARAM(0)),
-        "bandeja 419": lambda: user32.PostMessageW(bandeja, 0x111, wintypes.WPARAM(419), wintypes.LPARAM(0)),
-        "bandeja 415": lambda: user32.PostMessageW(bandeja, 0x111, wintypes.WPARAM(415), wintypes.LPARAM(0)),
-        "minimizarla": lambda: user32.ShowWindowAsync(wintypes.HWND(frente()[0]), 6),
-        "MinimizeAll": lambda: subprocess.run(["powershell", "-NoProfile", "-c", "(New-Object -ComObject Shell.Application).MinimizeAll()"]),
-        "ToggleDesktop": lambda: subprocess.run(["powershell", "-NoProfile", "-c", "(New-Object -ComObject Shell.Application).ToggleDesktop()"]),
+        "minimizar y volver": minimizar_y_volver,
+        "UI Automation": lambda: subprocess.run(["powershell", "-NoProfile", "-c", "Add-Type -A UIAutomationClient,UIAutomationTypes; [Windows.Automation.AutomationElement]::FromHandle([IntPtr]%d).SetFocus()" % navegador], capture_output=True, text=True).stderr[:300],
+        "ponerlo encima y tocarlo": lambda: (encima(), en(20, 300), tocar(20, 300, 0x40000)),
+        "ponerlo encima y tocarlo sin clic": lambda: (encima(), en(20, 300), tocar(20, 300, 0x40000 | 0x8000)),
+        "tocar la barra de tareas": lambda: (en(ancho - 2, alto - 10), tocar(ancho - 2, alto - 10, 0x40000)),
+        "tocar donde no tapa": lambda: (en(20, 300), tocar(20, 300, 0x40000)),
     }
     for nombre, forma in formas.items():
         ventana_admin(True)
@@ -241,19 +241,20 @@ def experimento(celu, navegador):  # TEMPORAL
             anotar(f"INFO  {nombre}: la ventana de administrador no quedó adelante {frente()[1:]}")
         admin = frente()[0]
         time.sleep(0.5)
-        antes = cursor()
-        user32.mouse_event(1, 7, 7, 0, 0)
-        time.sleep(0.1)
-        mueve = cursor() != antes
-        r = forma()
+        try:
+            r = forma()
+        except Exception as error:
+            r = repr(error)
         salio = esperar(lambda: frente()[0] != admin, 3)
-        anotar(f"INFO  {nombre}: mouse se mueve {mueve}; {'sale en ' + str(salio) + ' s' if salio else 'no sale'} -> {frente()[1:]} ({r if isinstance(r, int) else ''})")
+        time.sleep(0.5)
+        anotar(f"INFO  {nombre}: {'sale en ' + str(salio) + ' s' if salio else 'no sale'} -> {frente()[1:]} {r}")
+        k.SetWindowPos(nav, w.HWND(-2), 0, 0, 0, 0, 0x13)
+        ventana_admin(False)
+        time.sleep(0.7)
         user32.keybd_event(0x12, 0, 0, 0)
         user32.SetForegroundWindow(nav)
         user32.keybd_event(0x12, 0, 2, 0)
-        anotar(f"        después, traer el navegador: {bool(esperar(lambda: frente()[0] == navegador, 2))} {frente()[1:]}")
-        ventana_admin(False)
-        time.sleep(0.7)
+        time.sleep(0.5)
 
 
 # --- Otras ventanas --------------------------------------------------------------------------

@@ -440,8 +440,7 @@ def discover(addresses):
 def _udp(address):
     """Para preguntar en la red desde una de las conexiones del PC.
 
-    Usa el puerto que ya tiene permiso en el cortafuegos: con otro, Windows mostraría su aviso
-    y bloquearía el programa entero, también para el celular.
+    Usa el puerto que ya tiene permiso en el cortafuegos, para que la respuesta siempre entre.
     """
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
