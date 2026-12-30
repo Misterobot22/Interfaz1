@@ -22,7 +22,10 @@ class PC {
     for (const s of [this.process.stdout, this.process.stderr]) s.on('data', (d) => { this.log += d; });
     await this.until('que arranque', () => this.log.slice(before).includes('Listo en'));
   }
-  stop() { return new Promise((r) => { this.process.on('exit', r); this.process.kill('SIGKILL'); }); }
+  stop() {
+    if (this.process.exitCode !== null || this.process.signalCode) return null;
+    return new Promise((r) => { this.process.on('exit', r); this.process.kill('SIGKILL'); });
+  }
   async until(what, check, ms = 5000) {
     const start = Date.now();
     while (Date.now() - start < ms) { if (await check()) return Date.now() - start; await wait(25); }
@@ -165,29 +168,29 @@ async function fingers(context, page) {
 }
 
 async function group(browser, tests, port) {
-  const pc = new PC(port), context = await browser.newContext(PHONE), lines = [];
+  const pc = new PC(port), context = await browser.newContext(PHONE);
   context.setDefaultTimeout(4000);
   let failed = 0;
   const watch = (p) => {
-    p.on('pageerror', (e) => { failed++; lines.push('  ✘ ERROR en la página: ' + e); });
+    p.on('pageerror', (e) => { failed++; console.log('  ✘ ERROR en la página:', e); });
     p.on('dialog', (d) => d.accept());
   };
   context.on('page', watch);
   await pc.start();
   const page = await context.newPage(), touch = await fingers(context, page);
   for (const [name, test] of Object.entries(tests)) {
-    try { const note = await test({ pc, page, context, browser, touch }); lines.push(`  ✔ ${name}${note ? ` (${note})` : ''}`); }
-    catch (e) { failed++; lines.push(`  ✘ ${name}\n${e.message}`); }
+    const late = wait(40000).then(() => { throw new Error('se quedó pegada'); });
+    late.catch(() => {});
+    try { const note = await Promise.race([test({ pc, page, context, browser, touch }), late]); console.log(`  ✔ ${name}${note ? ` (${note})` : ''}`); }
+    catch (e) { failed++; console.log(`  ✘ ${name}\n${e.message}`); }
   }
-  await context.close(); await pc.stop(); fs.rmSync(pc.data, { recursive: true });
-  console.log(lines.join('\n'));
+  await pc.stop(); fs.rmSync(pc.data, { recursive: true });
   return failed;
 }
 
 (async () => {
   const browser = await playwright[BROWSER].launch();
   const failed = (await Promise.all([group(browser, buttons, 8791), group(browser, connection, 8792)])).reduce((a, b) => a + b);
-  await browser.close();
   console.log(failed ? `${failed} pruebas fallaron` : `Todo bien en ${BROWSER}`);
   process.exit(failed ? 1 : 0);
 })();

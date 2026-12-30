@@ -11,21 +11,19 @@ $Inicio = Join-Path ([Environment]::GetFolderPath('Startup')) 'Control remoto.ln
 $Escritorio = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Control remoto.lnk'
 $Ficha = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ControlRemoto'
 $Imagen = 'mcr.microsoft.com/windows/nanoserver:ltsc2025'
-$informe = New-Object Collections.Generic.List[string]
 $script:fallas = 0
 
-function Anotar($texto) { $informe.Add($texto); Write-Host $texto }
+function Anotar($texto) { Write-Host $texto }
 function Revisar($que, $bien, $detalle = '') {
     if (-not $bien) { $script:fallas++ }
     Anotar ("{0} {1}{2}" -f $(if ($bien) { 'OK   ' } else { 'FALLA' }), $que, $(if ("$detalle") { " ($detalle)" }))
 }
-function Terminar($titulo) {
-    $texto = ($informe -join "`n").Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
-    Write-Host "::$(if ($script:fallas) { 'error' } else { 'notice' }) title=$titulo::$texto"
+function Terminar {
+    Anotar "$script:fallas fallas"
     exit [int][bool]$script:fallas
 }
 function Como-Persona($orden, $minutos = 5) {
-    $salida = & powershell -NoProfile -ExecutionPolicy Bypass -File "$Aqui\como_usuario.ps1" -Orden $orden -Minutos $minutos
+    $salida = & "$Aqui\como_usuario.ps1" -Orden $orden -Minutos $minutos
     $script:codigo = $LASTEXITCODE
     $salida -join "`n"
 }
@@ -64,20 +62,19 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
 
     $antes = @(Bloqueos | ForEach-Object Name)
     Como-Persona "start `"`" /d `"$viejo`" `"$pythonw`" server.py" | Out-Null
-    Start-Sleep 6
+    Start-Sleep 5
     $creadas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
     Anotar "INFO  al escuchar sin permiso, Windows creó $($creadas.Count) bloqueos: $(($creadas | ForEach-Object Name) -join '; ')"
-    Anotar "INFO  avisos en pantalla: $((Get-Process rundll32 -ErrorAction SilentlyContinue | ForEach-Object MainWindowTitle) -join '; ')"
-    Get-Process rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force
-    if (-not $creadas) {  # lo que queda al cerrar ese aviso sin aceptar
-        foreach ($p in 'TCP', 'UDP') {
-            New-NetFirewallRule -Name "$p Query User{$([guid]::NewGuid())}$pythonw" -DisplayName 'pythonw.exe' -Direction Inbound `
-                -Action Block -Protocol $p -Program $pythonw -Profile Any | Out-Null
-        }
-    }
-    Anotar "INFO  versión anterior, desde otro equipo, con Python bloqueado: $(Desde-Otro-Equipo)"
+    Get-Process rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force  # el aviso del cortafuegos
+    $creadas | Remove-NetFirewallRule
+    Anotar "INFO  versión anterior desde otro equipo, sin permiso: $(Desde-Otro-Equipo)"
     New-NetFirewallRule -Name prueba -DisplayName prueba -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 | Out-Null
-    Anotar "INFO  ídem, agregando un permiso sin quitar el bloqueo: $(Desde-Otro-Equipo)"
+    Anotar "INFO  con permiso para el puerto: $(Desde-Otro-Equipo)"
+    foreach ($p in 'TCP', 'UDP') {  # lo que deja Windows si se cierra su aviso sin aceptar
+        New-NetFirewallRule -Name "$p Query User{$([guid]::NewGuid())}$pythonw" -DisplayName 'pythonw.exe' -Direction Inbound `
+            -Action Block -Protocol $p -Program $pythonw -Profile Any | Out-Null
+    }
+    Anotar "INFO  con permiso, pero con Python bloqueado: $(Desde-Otro-Equipo)"
     Remove-NetFirewallRule -Name prueba
 
     # La descarga, en una carpeta con espacios y tildes, marcada como venida de internet
@@ -94,7 +91,7 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
 
     $copias = Copias
     Revisar 'queda funcionando un vigilante y un servidor' ($copias.Count -eq 2) "$($copias.Count)"
-    $dueños = @(Get-NetTCPConnection -State Listen -LocalPort 8765 | ForEach-Object OwningProcess | Sort-Object -Unique)
+    $dueños = @(Get-NetTCPConnection -State Listen -LocalPort 8765 -ErrorAction SilentlyContinue | ForEach-Object OwningProcess | Sort-Object -Unique)
     Revisar 'la versión anterior ya no ocupa el puerto' ($dueños.Count -eq 1 -and $copias.ProcessId -contains $dueños[0])
     Revisar 'ninguna ventana queda abierta' (-not ($copias | ForEach-Object { Get-Process -Id $_.ProcessId } | Where-Object { $_.MainWindowHandle -ne 0 }))
     $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($Inicio)
@@ -109,7 +106,7 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
     Revisar 'Windows no vuelve a preguntar por el cortafuegos' (-not $nuevas) (($nuevas | ForEach-Object Name) -join '; ')
     Revisar 'el control de videos quedó instalado' (Test-Path "$Destino\lib\winrt\windows\media\control")
     Anotar ('INFO  registro: ' + ((Get-Content "$Destino\registro.log" -Encoding UTF8) -join ' / '))
-    Terminar 'Instalación'
+    Terminar
 }
 
 # --- Volver a instalar conserva los celulares; desinstalar no deja nada -------------------------
@@ -148,4 +145,4 @@ Revisar 'instala con tildes en la carpeta de la persona' ($codigo -eq 0 -and (Te
 if ($codigo) { Anotar $salida }
 $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($Inicio)
 Revisar 'los accesos directos quedan bien escritos' ($lnk.TargetPath -eq "$perfil\python\Scripts\pythonw.exe") $lnk.TargetPath
-Terminar 'Reinstalar y desinstalar'
+Terminar

@@ -22,11 +22,10 @@ from test_servidor import Celular  # noqa: E402
 
 DATA = Path.home() / "ControlRemoto"
 user32 = ctypes.WinDLL("user32")
-informe, fallas = [], []
+fallas = []
 
 
 def anotar(texto):
-    informe.append(texto)
     print(texto, flush=True)
 
 
@@ -334,6 +333,5 @@ if __name__ == "__main__":
             globals()[parte]()
         except Exception:  # que una parte rota no esconda el resultado de las demás
             revisar(parte, False, traceback.format_exc()[-1500:])
-    texto = "\n".join(informe).replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-    print(f"::{'error' if fallas else 'notice'} title={' y '.join(partes)}::{texto}", flush=True)
+    anotar(f"{len(fallas)} fallas")
     sys.exit(bool(fallas))

@@ -17,7 +17,7 @@ Start-ScheduledTask $tarea
 $limite = (Get-Date).AddMinutes($Minutos)
 while (-not (Test-Path "$base.fin") -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 300 }
 Start-Sleep -Milliseconds 300
-if (Test-Path "$base.txt") { [IO.File]::ReadAllText("$base.txt") }
+if (Test-Path "$base.txt") { Get-Content "$base.txt" -Encoding UTF8 }
 if (-not (Test-Path "$base.fin")) {
     "NO TERMINÓ en $Minutos minutos. Tarea: $((Get-ScheduledTaskInfo $tarea).LastTaskResult)"
     exit 99
