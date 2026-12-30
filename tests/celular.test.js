@@ -100,6 +100,18 @@ const buttons = {
     await page.click('#noteTimer button');
     await pc.until('cancelado', async () => !(await page.isVisible('#noteTimer')));
   },
+  async 'avisa cuando Windows no deja controlar lo de adelante'({ pc, page }) {
+    const note = () => page.textContent('#noteBlocked'), visible = (what) => page.isVisible(what);
+    await page.evaluate("act('key', { key: 'f1' })");
+    await pc.until('aviso', async () => await visible('#noteBlocked') && (await note()).includes('administrador'));
+    pc.log = ''; await page.click('#noteBlocked button'); await pc.done("press ('alt+tab',)");
+    await pc.until('que se vaya el aviso', async () => !(await visible('#noteBlocked')));
+    await page.evaluate("act('key', { key: 'f2' })");
+    await pc.until('aviso', async () => await visible('#noteBlocked') && (await note()).includes('desbloquearlo'));
+    assert(!(await visible('#noteBlocked button')), 'de la pantalla de bloqueo no se puede salir desde el celular');
+    await page.evaluate("act('key', { key: 'f' })");
+    await pc.until('que se vaya el aviso', async () => !(await visible('#noteBlocked')));
+  },
   async 'un celular nuevo entra con el PIN y queda vinculado'({ pc }) {
     const browser = await playwright[BROWSER].launch({ args: ARGS }), page = await (await browser.newContext(PHONE)).newPage();
     await page.goto(`http://${HOME}:${pc.port}/`); await page.waitForSelector('#login:not([hidden])');

@@ -108,10 +108,20 @@ def mirar():
 
 
 def cerrar_aviso():
-    for cual in a_la_vista():
-        if cual[1].startswith("Windows Security"):
-            anotar(f"INFO  cierro {cual[1:]}")
-            user32.PostMessageW(wintypes.HWND(cual[0]), 0x0010, 0, 0)
+    """Como la persona que por fin cierra un aviso del cortafuegos que tenía pendiente."""
+    aviso = next((v for v in a_la_vista() if v[1].startswith("Windows Security")), None)
+    if aviso:
+        for _ in range(3):  # con ALT apretado Windows deja traer una ventana adelante
+            user32.keybd_event(0x12, 0, 0, 0)
+            user32.SetForegroundWindow(wintypes.HWND(aviso[0]))
+            user32.keybd_event(0x12, 0, 2, 0)
+            time.sleep(1)
+            if frente()[0] == aviso[0]:
+                user32.keybd_event(0x1B, 0, 0, 0)
+                user32.keybd_event(0x1B, 0, 2, 0)
+            time.sleep(1)
+        quedan = [v for v in a_la_vista() if v[0] == aviso[0]]
+        anotar(f"INFO  aviso pendiente {aviso[1:]}: {'sigue ahí' if quedan else 'cerrado'}")
 
 
 def esperar(cumple, segundos=5):
@@ -123,9 +133,9 @@ def esperar(cumple, segundos=5):
     return None
 
 
-def tarea(nombre):
-    """Algo que se hace como administrador; lo deja preparado el paso que corre estas pruebas."""
-    subprocess.run(["schtasks", "/run", "/tn", nombre], check=True, capture_output=True)
+def ventana_admin(abrir):
+    """Abre o cierra un programa con permisos de administrador (la tarea la deja lista quien corre esto)."""
+    subprocess.run(["schtasks", "/run" if abrir else "/end", "/tn", "ventana-admin"], check=True, capture_output=True)
 
 
 # --- Un video en el navegador --------------------------------------------------------------
@@ -207,6 +217,45 @@ def navegadores():
             time.sleep(1)
 
 
+def experimento(celu, navegador):  # TEMPORAL
+    def cursor():
+        p = wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(p))
+        return p.x, p.y
+    bandeja = wintypes.HWND(user32.FindWindowW("Shell_TrayWnd", None))
+    nav = wintypes.HWND(navegador)
+    formas = {
+        "alt+tab por teclas": lambda: [user32.keybd_event(k, 0, f, 0) for k, f in ((0x12, 0), (9, 0), (9, 2), (0x12, 2))],
+        "SetForegroundWindow": lambda: user32.SetForegroundWindow(nav),
+        "SwitchToThisWindow": lambda: user32.SwitchToThisWindow(nav, True),
+        "bandeja 407": lambda: user32.PostMessageW(bandeja, 0x111, wintypes.WPARAM(407), wintypes.LPARAM(0)),
+        "bandeja 419": lambda: user32.PostMessageW(bandeja, 0x111, wintypes.WPARAM(419), wintypes.LPARAM(0)),
+        "bandeja 415": lambda: user32.PostMessageW(bandeja, 0x111, wintypes.WPARAM(415), wintypes.LPARAM(0)),
+        "minimizarla": lambda: user32.ShowWindowAsync(wintypes.HWND(frente()[0]), 6),
+        "MinimizeAll": lambda: subprocess.run(["powershell", "-NoProfile", "-c", "(New-Object -ComObject Shell.Application).MinimizeAll()"]),
+        "ToggleDesktop": lambda: subprocess.run(["powershell", "-NoProfile", "-c", "(New-Object -ComObject Shell.Application).ToggleDesktop()"]),
+    }
+    for nombre, forma in formas.items():
+        ventana_admin(True)
+        if not esperar(lambda: frente()[1] == "Ventana de administrador", 10):
+            anotar(f"INFO  {nombre}: la ventana de administrador no quedó adelante {frente()[1:]}")
+        admin = frente()[0]
+        time.sleep(0.5)
+        antes = cursor()
+        user32.mouse_event(1, 7, 7, 0, 0)
+        time.sleep(0.1)
+        mueve = cursor() != antes
+        r = forma()
+        salio = esperar(lambda: frente()[0] != admin, 3)
+        anotar(f"INFO  {nombre}: mouse se mueve {mueve}; {'sale en ' + str(salio) + ' s' if salio else 'no sale'} -> {frente()[1:]} ({r if isinstance(r, int) else ''})")
+        user32.keybd_event(0x12, 0, 0, 0)
+        user32.SetForegroundWindow(nav)
+        user32.keybd_event(0x12, 0, 2, 0)
+        anotar(f"        después, traer el navegador: {bool(esperar(lambda: frente()[0] == navegador, 2))} {frente()[1:]}")
+        ventana_admin(False)
+        time.sleep(0.7)
+
+
 # --- Otras ventanas --------------------------------------------------------------------------
 def ventanas():
     video, otro = Reproductor(9003), Reproductor(9004)
@@ -232,12 +281,12 @@ def ventanas():
             celu.do("volume", delta=4)
             revisar("subir el volumen quita el silencio", celu.ver(lambda s: s["volume"] == {"level": 62, "mute": False}), celu.ver()["volume"])
 
-        bloc = subprocess.Popen(["notepad.exe"])
-        revisar("otra ventana se pone adelante", esperar(lambda: frente()[2] == "notepad.exe"), frente()[1:])
+        normal = subprocess.Popen([sys.executable, str(HERE / "ventana.py"), "Ventana normal"])
+        revisar("otra ventana se pone adelante", esperar(lambda: frente()[1] == "Ventana normal", 10), frente()[1:])
         time.sleep(1)
         celu.do("key", key="alt+tab")
         revisar("«Otra ventana» vuelve al navegador", esperar(lambda: frente()[0] == chrome[0]), frente()[1:])
-        bloc.kill()
+        normal.kill()
 
         celu.do("key", key="f")
         time.sleep(2)
@@ -246,26 +295,27 @@ def ventanas():
         revisar("abrir un sitio desde el celular", abierto)
         revisar("el sitio queda adelante del video en pantalla completa",
                 esperar(lambda: frente()[0] != chrome[0] and "Video de prueba" in frente()[1], 8), frente()[1:])
-        celu.do("key", key="ctrl+w")
-        time.sleep(1)
+        sitio = frente()
+        celu.do("key", key="alt+tab")
+        revisar("«Otra ventana» vuelve al video", esperar(lambda: frente()[0] == chrome[0]), frente()[1:])
 
-        tarea("bloc-admin")
-        esperar(lambda: frente()[2] == "notepad.exe", 10)
-        time.sleep(1.5)
-        anotar(f"INFO  ventana de administrador adelante: {frente()[1:]}")
-        revisar("avisa si adelante hay una ventana de administrador", celu.ver(lambda s: s["blocked"] == "admin", 6), celu.ver()["blocked"])
-        admin = frente()[0]
-        for que, accion in (("alt+tab", lambda: celu.do("key", key="alt+tab")), ("win+d", lambda: celu.do("key", key="win+d"))):
+        experimento(celu, chrome[0])  # TEMPORAL
+
+        for que, accion, sale in (
+                ("«Otra ventana» saca de ella y vuelve al video", lambda: celu.do("key", key="alt+tab"), lambda: frente()[0] == chrome[0]),
+                ("«Ver el escritorio» saca de ella", lambda: celu.do("key", key="win+d"), lambda: frente()[2] == "explorer.exe"),
+                ("abrir un sitio también", lambda: celu.do("open", what="http://127.0.0.1:9004/"), lambda: frente()[2] == sitio[2])):
+            ventana_admin(True)
+            esperar(lambda: frente()[1] == "Ventana de administrador", 10)
+            revisar("avisa si adelante hay una ventana de administrador", celu.ver(lambda s: s["blocked"] == "admin", 6), frente()[1:])
+            marca = video.marca()
+            celu.do("media", action="toggle")
+            revisar("la pausa funciona igual", video.esperar("pause", marca, 3) or video.esperar("play", marca, 1))
             accion()
-            anotar(f"INFO  con esa ventana adelante, {que}: {'sale de ella' if esperar(lambda: frente()[0] != admin, 3) else 'no hace nada'} -> {frente()[1:]}")
+            revisar(que, esperar(sale, 4), frente()[1:])
+            revisar("el aviso se va", celu.ver(lambda s: not s["blocked"], 4))
+            ventana_admin(False)
             time.sleep(1)
-        marca = video.marca()
-        celu.do("media", action="toggle")
-        revisar("la pausa funciona aunque adelante haya una ventana de administrador",
-                video.esperar("pause", marca, 3) or video.esperar("play", marca, 1))
-        tarea("cerrar-bloc")
-        time.sleep(1.5)
-        revisar("el aviso se va al cerrarla", celu.ver(lambda s: not s["blocked"], 6), celu.ver()["blocked"])
         celu.ws.close()
     finally:
         video.cerrar()

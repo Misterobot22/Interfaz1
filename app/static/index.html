@@ -135,7 +135,7 @@
 
 <header><span id="dot"></span><b id="pcName">Control remoto</b><span id="status">Conectando…</span></header>
 <div id="notes">
-  <div id="noteBlocked" hidden></div>
+  <div id="noteBlocked" hidden><span></span><button data-key="alt+tab">Salir de ella</button></div>
   <div id="noteClosing" hidden><span></span><button data-power="cancel">Cancelar</button></div>
   <div id="noteTimer" hidden><span></span><button data-power="cancel">Cancelar</button></div>
 </div>
@@ -605,8 +605,9 @@ function showState(m) {
   if (m.volume && free('volume')) { $('#volume').value = m.volume.level; $('#level').textContent = m.volume.level; fill($('#volume')); }
   $('#mute use').setAttribute('href', m.volume && m.volume.mute ? '#i-mute' : '#i-vol');
   const reasons = { locked: 'El PC está bloqueado o mostrando un aviso de permisos. Hay que desbloquearlo ahí para poder controlarlo.',
-    admin: 'La ventana que está adelante se abrió como administrador y Windows no deja controlarla desde aquí. Prueba «Otra ventana».' };
-  $('#noteBlocked').hidden = !m.blocked; $('#noteBlocked').textContent = reasons[m.blocked] || '';
+    admin: 'Adelante hay una ventana de administrador, y Windows no deja manejarla desde el celular.' };
+  $('#noteBlocked').hidden = !m.blocked; $('#noteBlocked span').textContent = reasons[m.blocked] || '';
+  $('#noteBlocked button').hidden = m.blocked !== 'admin';
   $('#noteClosing').hidden = m.closing == null; $('#noteClosing span').textContent = `El PC se cierra en ${m.closing} s`;
   $('#noteTimer').hidden = m.timer == null; $('#noteTimer span').textContent = 'El PC se apagará en ' + clock(m.timer || 0);
 }

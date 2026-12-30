@@ -29,22 +29,25 @@ function Como-Persona($orden, $minutos = 5) {
 }
 function Bloqueos { @(Get-NetFirewallRule -Direction Inbound -Action Block -ErrorAction SilentlyContinue) }
 function Copias { @(Get-CimInstance Win32_Process -Filter "Name LIKE 'py%'" | Where-Object { $_.CommandLine -like "*$Destino\app\server.py*" }) }
-function Mi-Direccion {  # la red de los contenedores tarda en aparecer
-    foreach ($i in 1..60) {
-        $ip = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'vEthernet (nat)' -ErrorAction SilentlyContinue).IPAddress
-        if ($ip) { return $ip }
-        Start-Sleep 1
+function Preparar-Otro-Equipo {
+    $ErrorActionPreference = 'Continue'
+    foreach ($i in 1..40) {  # a veces los contenedores todavía no arrancan
+        Start-Service docker -ErrorAction SilentlyContinue
+        docker pull -q $Imagen 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { return }
+        Start-Sleep 2
     }
-    throw 'No apareció la red de los contenedores'
+    throw 'No arrancaron los contenedores'
 }
 function Desde-Otro-Equipo {
     # Un contenedor tiene su propia dirección: para el cortafuegos es otro aparato de la red
-    $r = docker run --rm $Imagen curl.exe -s -m 6 "http://$(Mi-Direccion):8765/ping" 2>$null
+    $ip = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'vEthernet (nat)').IPAddress
+    $r = docker run --rm $Imagen curl.exe -s -m 6 "http://${ip}:8765/ping" 2>$null
     if ("$r" -match 'control-remoto|version-anterior') { $Matches[0] } else { 'no llega' }
 }
 
 if ($Parte -eq 'instalar') {
-    docker pull -q $Imagen | Out-Null
+    Preparar-Otro-Equipo
 
     # Avisos de permisos: se responden solos con "Sí". Cortafuegos como en un PC de casa.
     $politica = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
@@ -68,6 +71,14 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
     $pythonw = Join-Path (Split-Path (python -c 'import sys; print(sys.executable)')) 'pythonw.exe'
 
     $antes = @(Bloqueos | ForEach-Object Name)
+    # ¿Windows también bloquea a un programa que solo pregunta algo en la red, como al buscar la tele?
+    $otro = Join-Path (Split-Path $pythonw) 'pythonw-prueba.exe'
+    Copy-Item $pythonw $otro
+    $ip = (Get-NetIPConfiguration | Where-Object IPv4DefaultGateway)[0].IPv4Address.IPAddress
+    Como-Persona "start `"`" /wait `"$otro`" -c `"import socket; s = socket.socket(2, 2); s.bind(('$ip', 0)); s.settimeout(3); s.sendto(b'x', ('239.255.255.250', 1900)); s.recvfrom(9)`"" | Out-Null
+    $creadas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
+    Anotar "INFO  al preguntar en la red desde un puerto cualquiera, Windows creó $($creadas.Count) bloqueos"
+    $creadas | Remove-NetFirewallRule
     Como-Persona "start `"`" /d `"$viejo`" `"$pythonw`" server.py" | Out-Null
     Start-Sleep 5
     $creadas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
@@ -124,11 +135,6 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
     $nuevas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
     $desde = Desde-Otro-Equipo
     Revisar 'después de buscar la tele, el celular sigue llegando' (-not $nuevas -and $desde -eq 'control-remoto') "$desde $(($nuevas | ForEach-Object Name) -join '; ')"
-    $ip = (Get-NetRoute 0.0.0.0/0 | Get-NetIPAddress -AddressFamily IPv4)[0].IPAddress
-    Como-Persona "start `"`" /wait `"$pythonw`" -c `"import socket; s = socket.socket(2, 2); s.bind(('$ip', 0)); s.settimeout(3); s.sendto(b'x', ('239.255.255.250', 1900)); s.recvfrom(9)`"" | Out-Null
-    $nuevas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
-    Anotar "INFO  si preguntara desde un puerto cualquiera, Windows crea $($nuevas.Count) bloqueos y desde otro equipo: $(Desde-Otro-Equipo)"
-    $nuevas | Remove-NetFirewallRule
     Revisar 'el control de videos quedó instalado' (Test-Path "$Destino\lib\winrt\windows\media\control")
     Anotar ('INFO  registro: ' + ((Get-Content "$Destino\registro.log" -Encoding UTF8) -join ' / '))
     Terminar

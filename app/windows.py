@@ -14,6 +14,7 @@ advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
 powrprof = ctypes.WinDLL("powrprof", use_last_error=True)
 ole32 = ctypes.WinDLL("ole32")
 iphlpapi = ctypes.WinDLL("iphlpapi")
+dwmapi = ctypes.WinDLL("dwmapi")
 
 NO_WINDOW = 0x08000000  # que los comandos no abran una ventana negra (sacaría al video de pantalla completa)
 
@@ -104,6 +105,8 @@ def button(name, action):
 
 def press(combo):
     """Pulsa una tecla o combinación: 'f', 'ctrl+w', 'alt+left'."""
+    if combo in ("alt+tab", "win+d") and blocked() == "admin":
+        return _leave_admin_window(_behind() if combo == "alt+tab" else None)
     codes = [_vk(part) for part in combo.split("+")]
     _send(*[_key(vk) for vk in codes])
     time.sleep(0.02)
@@ -181,12 +184,55 @@ def blocked():
                 return "locked"
     finally:
         user32.CloseDesktop(desktop)
+    return "admin" if _is_admin(user32.GetForegroundWindow()) else None
+
+
+def _is_admin(window):
+    """¿Es de un programa con más permisos que este? Windows ignora las teclas que le mandemos."""
     pid = w.DWORD()
-    window = user32.GetForegroundWindow()
-    if window and user32.GetWindowThreadProcessId(window, byref(pid)) and pid.value:
-        if pid.value != os.getpid() and _integrity(pid.value) > _integrity():
-            return "admin"
-    return None
+    user32.GetWindowThreadProcessId(window, byref(pid))
+    return pid.value not in (0, os.getpid()) and _integrity(pid.value) > _integrity()
+
+
+# --- Salir de una ventana de administrador ----------------------------------------
+_CALLBACK = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+user32.EnumWindows.argtypes = [_CALLBACK, w.LPARAM]
+user32.FindWindowW.restype = w.HWND
+user32.FindWindowW.argtypes = [w.LPCWSTR, w.LPCWSTR]
+user32.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+for _function in (user32.IsWindowVisible, user32.IsIconic, user32.GetWindowTextLengthW, user32.SetForegroundWindow):
+    _function.argtypes = [w.HWND]
+user32.GetWindowLongW.argtypes = [w.HWND, ctypes.c_int]
+dwmapi.DwmGetWindowAttribute.argtypes = [w.HWND, w.DWORD, ctypes.c_void_p, w.DWORD]
+
+
+def _behind():
+    """La primera ventana, de adelante hacia atrás, que sí se puede controlar."""
+    found = []
+
+    @_CALLBACK
+    def check(window, _):
+        cloaked = w.DWORD()
+        dwmapi.DwmGetWindowAttribute(window, 14, byref(cloaked), 4)
+        if (user32.IsWindowVisible(window) and not user32.IsIconic(window) and not cloaked.value
+                and user32.GetWindowTextLengthW(window) and not user32.GetWindowLongW(window, -20) & 0x80
+                and not _is_admin(window)):
+            found.append(window)
+        return not found
+    user32.EnumWindows(check, 0)
+    return found[0] if found else None
+
+
+def _leave_admin_window(to=None):
+    """Le pide al Explorador que muestre el escritorio, porque a esa ventana no se le puede hacer nada."""
+    user32.PostMessageW(user32.FindWindowW("Shell_TrayWnd", None), 0x0111, 407, 0)
+    for _ in range(30):
+        time.sleep(0.05)
+        if blocked() != "admin":
+            break
+    move(0, 0)  # da permiso para poner otra ventana adelante (ver open_url)
+    if to:
+        user32.SetForegroundWindow(to)
 
 
 # --- Volumen (Core Audio) -------------------------------------------------------
@@ -285,7 +331,7 @@ def suspend():
 
 
 def screen_off():
-    user32.PostMessageW(w.HWND(0xFFFF), 0x0112, w.WPARAM(0xF170), w.LPARAM(2))
+    user32.PostMessageW(0xFFFF, 0x0112, 0xF170, 2)
 
 
 class _POWER(ctypes.Structure):
@@ -318,6 +364,8 @@ def stay_responsive():
 def open_url(url):
     # Windows solo deja traer una ventana al frente a quien envió la última entrada del
     # teclado o mouse: un movimiento vacío nos da ese permiso y se lo pasamos al navegador.
+    if blocked() == "admin":
+        _leave_admin_window()
     move(0, 0)
     user32.AllowSetForegroundWindow(w.DWORD(0xFFFFFFFF))
     os.startfile(url)

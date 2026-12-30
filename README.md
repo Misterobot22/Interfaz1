@@ -46,7 +46,7 @@ esos menús puedes llegar con el mismo celular.
 | Sigue sin conectar | Abre el ícono *Control remoto* del escritorio. Si no basta, abre **INSTALAR** otra vez y responde **Sí** al permiso. |
 | Tienes otro antivirus además del de Windows | Permite «Python» en su cortafuegos. |
 | Avisa que el PC está bloqueado | Windows no deja controlar la pantalla de bloqueo desde afuera. Hay que poner la clave en el PC. |
-| Avisa que hay una ventana de administrador | Windows no deja usar el mouse ni el teclado sobre ella. La pausa y el volumen siguen funcionando. |
+| Avisa que hay una ventana de administrador | Windows no deja usar el mouse ni el teclado sobre ella. Toca **Salir de ella** y vuelves a tu video. |
 
 El PC no se duerme durante las 2 horas siguientes a la última vez que usaste el control (salvo
 que funcione con batería).
