@@ -79,7 +79,8 @@ function Abrir-Cortafuegos($carpeta) {
     New-NetFirewallRule -Name $Regla -DisplayName $Nombre -Description 'Deja que el celular se conecte desde la red de la casa.' `
         -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Puerto -RemoteAddress LocalSubnet -Profile Any | Out-Null
     $bloqueos = @(Buscar-Bloqueos $carpeta)
-    Get-NetFirewallRule -Direction Inbound -Action Block | Where-Object { $bloqueos -contains $_.Name } | Remove-NetFirewallRule
+    Get-NetFirewallRule -Direction Inbound -Action Block -ErrorAction SilentlyContinue |
+        Where-Object { $bloqueos -contains $_.Name } | Remove-NetFirewallRule
 }
 
 function Cerrar-Cortafuegos {

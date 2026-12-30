@@ -29,6 +29,7 @@ function Como-Persona($orden, $minutos = 5) {
     $script:codigo = $LASTEXITCODE
     $salida -join "`n"
 }
+function Bloqueos { @(Get-NetFirewallRule -Direction Inbound -Action Block -ErrorAction SilentlyContinue) }
 function Copias { @(Get-CimInstance Win32_Process -Filter "Name LIKE 'py%'" | Where-Object { $_.CommandLine -like "*$Destino\app\server.py*" }) }
 function Desde-Otro-Equipo {
     # Un contenedor tiene su propia dirección: para el cortafuegos es otro aparato de la red
@@ -61,10 +62,10 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
     $acceso.TargetPath = "$viejo\iniciar_oculto.vbs"; $acceso.WorkingDirectory = $viejo; $acceso.WindowStyle = 7; $acceso.Save()
     $pythonw = Join-Path (Split-Path (python -c 'import sys; print(sys.executable)')) 'pythonw.exe'
 
-    $antes = @(Get-NetFirewallRule -Direction Inbound -Action Block | ForEach-Object Name)
+    $antes = @(Bloqueos | ForEach-Object Name)
     Como-Persona "start `"`" /d `"$viejo`" `"$pythonw`" server.py" | Out-Null
     Start-Sleep 6
-    $creadas = @(Get-NetFirewallRule -Direction Inbound -Action Block | Where-Object { $antes -notcontains $_.Name })
+    $creadas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
     Anotar "INFO  al escuchar sin permiso, Windows creó $($creadas.Count) bloqueos: $(($creadas | ForEach-Object Name) -join '; ')"
     Anotar "INFO  avisos en pantalla: $((Get-Process rundll32 -ErrorAction SilentlyContinue | ForEach-Object MainWindowTitle) -join '; ')"
     Get-Process rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -100,11 +101,11 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
     Revisar 'se abrirá solo con Windows' ($lnk.TargetPath -like '*pythonw.exe' -and $lnk.Arguments -eq "`"$Destino\app\server.py`"") "$($lnk.TargetPath) $($lnk.Arguments)"
     Revisar 'ícono en el escritorio' ((New-Object -ComObject WScript.Shell).CreateShortcut($Escritorio).Arguments -like '*--panel')
     Revisar 'aparece en la lista de programas' ((Get-ItemProperty $Ficha).DisplayName -eq 'Control remoto')
-    $bloqueos = @(Get-NetFirewallRule -Direction Inbound -Action Block | Get-NetFirewallApplicationFilter | Where-Object { $_.Program -like '*pythonw.exe' })
+    $bloqueos = @(Bloqueos | Get-NetFirewallApplicationFilter | Where-Object { $_.Program -like '*pythonw.exe' })
     Revisar 'Python ya no está bloqueado' (-not $bloqueos)
     $desde = Desde-Otro-Equipo
     Revisar 'otro equipo de la red llega al control' ($desde -eq 'control-remoto') $desde
-    $nuevas = @(Get-NetFirewallRule -Direction Inbound -Action Block | Where-Object { $antes -notcontains $_.Name })
+    $nuevas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
     Revisar 'Windows no vuelve a preguntar por el cortafuegos' (-not $nuevas) (($nuevas | ForEach-Object Name) -join '; ')
     Revisar 'el control de videos quedó instalado' (Test-Path "$Destino\lib\winrt\windows\media\control")
     Anotar ('INFO  registro: ' + ((Get-Content "$Destino\registro.log" -Encoding UTF8) -join ' / '))
