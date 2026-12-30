@@ -1,7 +1,7 @@
 """Prueba el control ya instalado en un Windows de verdad, manejando Edge y Chrome con un video.
 
 Se corre sin permisos de administrador, igual que el programa (ver como_usuario.ps1):
-    python tests/windows/test_control.py [navegadores|ventanas|estabilidad|aviso|bloqueo]
+    python tests/windows/test_control.py [navegadores|ventanas|estabilidad|bloqueo]
 """
 import ctypes
 import json
@@ -21,7 +21,8 @@ from reproductor import Reproductor  # noqa: E402
 from test_servidor import Celular  # noqa: E402
 
 DATA = Path.home() / "ControlRemoto"
-user32 = ctypes.WinDLL("user32")
+user32, kernel32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+kernel32.OpenProcess.restype = kernel32.GetConsoleWindow.restype = user32.GetForegroundWindow.restype = ctypes.c_void_p
 fallas = []
 
 
@@ -72,11 +73,45 @@ class Control(Celular):
             time.sleep(0.012)
 
 
+def ventana(cual):
+    """(ventana, título, programa)"""
+    titulo, pid, ruta, largo = ctypes.create_unicode_buffer(200), wintypes.DWORD(), ctypes.create_unicode_buffer(400), wintypes.DWORD(400)
+    user32.GetWindowTextW(wintypes.HWND(cual), titulo, 200)
+    user32.GetWindowThreadProcessId(wintypes.HWND(cual), ctypes.byref(pid))
+    proceso = kernel32.OpenProcess(0x1000, False, pid)
+    kernel32.QueryFullProcessImageNameW(wintypes.HANDLE(proceso), 0, ruta, ctypes.byref(largo))
+    kernel32.CloseHandle(wintypes.HANDLE(proceso))
+    return cual, titulo.value, ruta.value.rsplit("\\", 1)[-1].lower()
+
+
 def frente():
-    ventana, titulo, pid = user32.GetForegroundWindow(), ctypes.create_unicode_buffer(200), wintypes.DWORD()
-    user32.GetWindowTextW(ventana, titulo, 200)
-    user32.GetWindowThreadProcessId(ventana, ctypes.byref(pid))
-    return ventana, titulo.value, pid.value
+    return ventana(user32.GetForegroundWindow())
+
+
+def a_la_vista():
+    lista = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def anotar_una(cual, _):
+        if user32.IsWindowVisible(wintypes.HWND(cual)) and ventana(cual)[1]:
+            marco = wintypes.RECT()
+            user32.GetWindowRect(wintypes.HWND(cual), ctypes.byref(marco))
+            lista.append(ventana(cual) + ((marco.left, marco.top, marco.right, marco.bottom),))
+        return True
+    user32.EnumWindows(anotar_una, 0)
+    return lista
+
+
+def mirar():
+    for cual in a_la_vista():
+        anotar(f"      {cual[1:]}{'   <- adelante' if cual[0] == frente()[0] else ''}")
+
+
+def cerrar_aviso():
+    for cual in a_la_vista():
+        if cual[1].startswith("Windows Security"):
+            anotar(f"INFO  cierro {cual[1:]}")
+            user32.PostMessageW(wintypes.HWND(cual[0]), 0x0010, 0, 0)
 
 
 def esperar(cumple, segundos=5):
@@ -88,8 +123,9 @@ def esperar(cumple, segundos=5):
     return None
 
 
-def powershell(orden):
-    return subprocess.run(["powershell", "-NoProfile", "-Command", orden], capture_output=True, text=True).stdout.strip()
+def tarea(nombre):
+    """Algo que se hace como administrador; lo deja preparado el paso que corre estas pruebas."""
+    subprocess.run(["schtasks", "/run", "/tn", nombre], check=True, capture_output=True)
 
 
 # --- Un video en el navegador --------------------------------------------------------------
@@ -102,7 +138,7 @@ def probar_video(celu, video, donde):
         evento = video.esperar(tipo, marca, 3, cumple)
         if evento:
             demoras.append(evento["ts"] - inicio)
-        return revisar(f"{donde}: {que}", evento, "" if evento else f"llegó {video.desde(marca)[-4:]}; adelante: {frente()[1]!r}")
+        return revisar(f"{donde}: {que}", evento, "" if evento else f"llegó {video.desde(marca)[-4:]}; adelante: {frente()[1:]}")
 
     orden("mover el mouse", lambda: celu.mover(5, 3), "mousemove")
     time.sleep(1.2)  # el cursor se esconde, como en un reproductor
@@ -197,10 +233,10 @@ def ventanas():
             revisar("subir el volumen quita el silencio", celu.ver(lambda s: s["volume"] == {"level": 62, "mute": False}), celu.ver()["volume"])
 
         bloc = subprocess.Popen(["notepad.exe"])
-        revisar("otra ventana se pone adelante", esperar(lambda: frente()[0] != chrome[0]), frente()[1])
+        revisar("otra ventana se pone adelante", esperar(lambda: frente()[2] == "notepad.exe"), frente()[1:])
         time.sleep(1)
         celu.do("key", key="alt+tab")
-        revisar("«Otra ventana» vuelve al navegador", esperar(lambda: frente()[0] == chrome[0]), frente()[1])
+        revisar("«Otra ventana» vuelve al navegador", esperar(lambda: frente()[0] == chrome[0]), frente()[1:])
         bloc.kill()
 
         celu.do("key", key="f")
@@ -209,25 +245,25 @@ def ventanas():
         abierto = otro.esperar("listo", 0, 30)
         revisar("abrir un sitio desde el celular", abierto)
         revisar("el sitio queda adelante del video en pantalla completa",
-                esperar(lambda: frente()[0] != chrome[0] and "Video de prueba" in frente()[1], 8), frente()[1])
+                esperar(lambda: frente()[0] != chrome[0] and "Video de prueba" in frente()[1], 8), frente()[1:])
         celu.do("key", key="ctrl+w")
         time.sleep(1)
 
-        powershell("Start-Process notepad -Verb RunAs")
-        esperar(lambda: frente()[0] != chrome[0], 10)
+        tarea("bloc-admin")
+        esperar(lambda: frente()[2] == "notepad.exe", 10)
         time.sleep(1.5)
-        anotar(f"INFO  ventana de administrador adelante: {frente()[1]!r}")
+        anotar(f"INFO  ventana de administrador adelante: {frente()[1:]}")
         revisar("avisa si adelante hay una ventana de administrador", celu.ver(lambda s: s["blocked"] == "admin", 6), celu.ver()["blocked"])
         admin = frente()[0]
         for que, accion in (("alt+tab", lambda: celu.do("key", key="alt+tab")), ("win+d", lambda: celu.do("key", key="win+d"))):
             accion()
-            anotar(f"INFO  con esa ventana adelante, {que}: {'sale de ella' if esperar(lambda: frente()[0] != admin, 3) else 'no hace nada'} -> {frente()[1]!r}")
+            anotar(f"INFO  con esa ventana adelante, {que}: {'sale de ella' if esperar(lambda: frente()[0] != admin, 3) else 'no hace nada'} -> {frente()[1:]}")
             time.sleep(1)
         marca = video.marca()
         celu.do("media", action="toggle")
         revisar("la pausa funciona aunque adelante haya una ventana de administrador",
                 video.esperar("pause", marca, 3) or video.esperar("play", marca, 1))
-        powershell("Start-Process taskkill -ArgumentList '/IM notepad.exe /F' -Verb RunAs -WindowStyle Hidden")
+        tarea("cerrar-bloc")
         time.sleep(1.5)
         revisar("el aviso se va al cerrarla", celu.ver(lambda s: not s["blocked"], 6), celu.ver()["blocked"])
         celu.ws.close()
@@ -309,13 +345,6 @@ def estabilidad():
 
 
 # --- Cuando Windows no deja controlar nada ----------------------------------------------------------
-def aviso():
-    """Con un aviso de permisos en pantalla (lo cierra después el paso que llama a esto)."""
-    celu = Control()
-    subprocess.Popen(["powershell", "-NoProfile", "-Command", "Start-Process notepad -Verb RunAs"])
-    revisar("avisa si Windows muestra un aviso de permisos", celu.ver(lambda s: s["blocked"] == "locked", 15), celu.ver()["blocked"])
-
-
 def bloqueo():
     celu = Control()
     user32.LockWorkStation()
@@ -327,6 +356,7 @@ def bloqueo():
 
 
 if __name__ == "__main__":
+    user32.ShowWindow(ctypes.c_void_p(kernel32.GetConsoleWindow()), 0)  # que la ventana negra de la prueba no estorbe
     partes = sys.argv[1:] or ["navegadores", "ventanas", "estabilidad"]
     for parte in partes:
         try:

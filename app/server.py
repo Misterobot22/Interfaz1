@@ -276,6 +276,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def handle(self):
+        # Algunos navegadores prueban primero con https: al cortarles de inmediato siguen con http
+        if self.connection.recv(1, socket.MSG_PEEK) != b"\x16":
+            super().handle()
+
     def _send(self, code, body=b"", kind="application/json", cache="no-store", **headers):
         if isinstance(body, dict):
             body = json.dumps(body).encode()

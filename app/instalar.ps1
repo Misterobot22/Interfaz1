@@ -11,8 +11,8 @@ $Puerto = 8765
 $Regla = "ControlRemoto-$Puerto"
 $Destino = Join-Path $env:USERPROFILE 'ControlRemoto'
 $Programa = "$Destino\app\server.py"
-$AccesoInicio = Join-Path ([Environment]::GetFolderPath('Startup')) "$Nombre.lnk"
-$AccesoEscritorio = Join-Path ([Environment]::GetFolderPath('Desktop')) "$Nombre.lnk"
+$AccesoInicio = Join-Path ([Environment]::GetFolderPath('Startup', 'Create')) "$Nombre.lnk"
+$AccesoEscritorio = Join-Path ([Environment]::GetFolderPath('Desktop', 'Create')) "$Nombre.lnk"
 $Ficha = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ControlRemoto'
 
 function Decir($texto) { Write-Host "  $texto" }

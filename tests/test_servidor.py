@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import socket
+import ssl
 import struct
 import sys
 import tempfile
@@ -134,6 +135,12 @@ class ServidorTest(unittest.TestCase):
         self.assertIn(f"const UI = '{self.app.ui}'".encode(), body)
 
     # --- órdenes ---
+    def test_un_intento_con_https_se_corta_al_tiro(self):
+        start = time.time()
+        with self.assertRaises(OSError), socket.create_connection(("127.0.0.1", self.port), timeout=3) as plain:
+            ssl._create_unverified_context().wrap_socket(plain)
+        self.assertLess(time.time() - start, 0.5)
+
     def test_una_orden_repetida_se_ejecuta_una_vez(self):
         phone = self.connect("pagina")
         phone.do("key", n=7, key="f")

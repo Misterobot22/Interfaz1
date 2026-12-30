@@ -1,76 +1,89 @@
-# Control remoto PC ↔ celular
+# Control remoto para el PC y la tele LG
 
-Usa tu celular como control remoto del PC: pausa, volumen, saltar 10 s, pantalla
-completa, mouse táctil, teclado y apagar el PC. **No hay que instalar nada en el
-celular**: se abre desde el navegador.
+Tu celular maneja el PC desde la cama: pausa, adelantar, volumen, pantalla completa, mouse,
+teclado, cerrar pestañas y apagar. También maneja una tele LG. En el celular no se instala
+nada, es una página. Solo hace falta que los dos estén en la **misma WiFi**.
 
-## Instalación (Windows)
+## Instalar (Windows 10 u 11)
 
-1. Instala [Python 3](https://www.python.org/downloads/) (marca *Add Python to PATH*).
-2. Haz doble clic en `iniciar.bat`. La primera vez instala lo necesario.
-3. En la ventana aparecen una **dirección** (`http://192.168.x.x:8765`) y un **PIN**.
-4. En el celular (misma WiFi) abre esa dirección y escribe el PIN.
-   Si Windows pregunta por el Firewall, permite el acceso en **redes privadas**.
+1. Ten instalado [Python](https://www.python.org/downloads/) 3.9 o más nuevo.
+2. En esta página: botón verde **Code → Download ZIP**.
+3. Clic derecho en el archivo descargado → **Extraer todo**.
+4. En la carpeta nueva, doble clic en **INSTALAR**.
+   - Si sale un aviso azul («Windows protegió su PC»): *Más información → Ejecutar de todas formas*.
+   - Si Windows pregunta si permites cambios: **Sí**. Es lo que deja entrar al celular.
+5. Se abre una página con un código. Escanéalo con la cámara del celular y guarda lo que se abre
+   en **favoritos** o en la **pantalla de inicio**.
 
-Tip: en el navegador del celular usa *Añadir a pantalla de inicio* para tenerlo
-como una app.
+Se hace una sola vez. Desde ahí funciona solo cada vez que prendes el PC, sin ventanas, y la
+carpeta descargada se puede borrar.
 
-### Mac / Linux
+- **Ver el código o el PIN otra vez:** ícono *Control remoto* del escritorio.
+- **Actualizar:** repite los pasos 2 a 4. El celular sigue vinculado.
+- **Quitarlo:** Configuración → Aplicaciones → *Control remoto* → Desinstalar.
 
-```bash
-pip install -r requirements.txt
-python3 server.py
-```
+## Vincular la tele LG
 
-En Linux funciona con X11 (en Wayland el mouse y las teclas pueden no responder).
+No se necesita el control de la tele.
 
-## En segundo plano, sin ventana negra (Windows)
+1. Enciéndela con el botón que trae la misma tele (abajo del logo LG o por atrás). Tiene que
+   estar en la misma WiFi que el PC.
+2. En el celular, pestaña **Tele** → **Buscar mi tele**.
+3. Escribe en el celular el código que aparece en la tele.
 
-- **`iniciar_oculto.vbs`** (doble clic): arranca el control remoto sin ventana.
-- **`ver_acceso.bat`**: abre `acceso.txt` con la dirección y el PIN.
-- **`detener.bat`**: lo detiene.
-- Los mensajes de error se guardan en `control_remoto.log`.
+Sirve para teles LG con webOS (2014 en adelante). Algunas antiguas no muestran un código sino un
+aviso para aceptar: si el control no funciona, se puede aceptar con un mouse USB conectado a la tele.
 
-### Que se abra solo al encender el PC
+Para poder **encenderla** desde el celular, activa una vez en la tele *Encender mediante WiFi*
+(Ajustes → General → Dispositivos → Administración de TV; en otras, Ajustes → General → Red). A
+esos menús puedes llegar con el mismo celular.
 
-Haz doble clic en `instalar_inicio_automatico.bat`. Desde entonces arranca solo y
-sin ventana cada vez que enciendes el PC. No muevas ni borres la carpeta.
-Para desactivarlo: `quitar_inicio_automatico.bat`.
+## Si algo no funciona
 
-Tip: si la dirección cambia de vez en cuando, en el router puedes reservar una IP fija
-para tu PC.
+| Qué pasa | Qué hacer |
+|---|---|
+| El celular dice que no encuentra el PC | Revisa que el PC esté prendido y los dos en la misma WiFi (no en la red de invitados). Si el PC cambió de dirección, la página lo busca sola. |
+| Sigue sin conectar | Abre el ícono *Control remoto* del escritorio. Si no basta, abre **INSTALAR** otra vez y responde **Sí** al permiso. |
+| Tienes otro antivirus además del de Windows | Permite «Python» en su cortafuegos. |
+| Avisa que el PC está bloqueado | Windows no deja controlar la pantalla de bloqueo desde afuera. Hay que poner la clave en el PC. |
+| Avisa que hay una ventana de administrador | Windows no deja usar el mouse ni el teclado sobre ella. La pausa y el volumen siguen funcionando. |
 
-## Tele LG (webOS)
-
-La pestaña **Tele** controla una tele LG: encender/apagar, volumen, canales, flechas y OK,
-Netflix/YouTube/Prime/Disney+ y escribir en el buscador.
-
-1. Tele encendida y en la **misma WiFi** que el PC.
-2. En la tele: *Ajustes → General → Dispositivos externos → Encender con WiFi* (o *Mobile TV On*).
-   Así también se puede encender desde el celular.
-3. En la pestaña Tele toca **Buscar mi tele LG** (o escribe su IP, que está en
-   *Ajustes → Red*).
-4. La primera vez la tele muestra un aviso: acepta con su control. Queda guardada en `tv.json`.
-
-## Opciones
-
-```bash
-python server.py --port 9000        # otro puerto
-python server.py --pin 4821         # PIN fijo (por defecto uno aleatorio guardado en .pin)
-python server.py --dry-run          # prueba: muestra las acciones sin ejecutarlas
-```
+El PC no se duerme durante las 2 horas siguientes a la última vez que usaste el control (salvo
+que funcione con batería).
 
 ## Seguridad
 
-- Solo acepta conexiones desde la **red local** (nunca desde internet).
-- Pide un PIN y bloquea 60 s tras 5 intentos fallidos.
-- Apagar, suspender y reiniciar piden confirmación. Al apagar hay unos segundos
-  para cancelar desde la pestaña *Energía*.
-- No expongas el puerto en tu router. Para usarlo fuera de casa usa una VPN
-  como Tailscale.
+- Solo atiende a equipos de la red de tu casa.
+- Cada celular entra con la clave larga del código, o con el PIN, que se bloquea si alguien
+  prueba varias veces.
+- Para quitarle el acceso a todos los celulares: ícono *Control remoto* → *Quitar el acceso*.
+- Lo que escribes viaja sin cifrar por tu WiFi: en una red compartida, no escribas contraseñas.
+- No abras el puerto 8765 en el router.
 
-## Cómo funciona
+## Cómo está hecho
 
-`server.py` es un servidor HTTP pequeño. Recibe las pulsaciones de la página
-`static/index.html` y las convierte en teclas multimedia, movimientos de mouse y
-comandos de energía con la librería `pynput`.
+| Archivo | Qué hace |
+|---|---|
+| `INSTALAR.bat`, `app/instalar.ps1` | Instala, actualiza y desinstala. Queda en `%USERPROFILE%\ControlRemoto` |
+| `app/server.py` | Atiende al celular por una conexión permanente (WebSocket) y se vuelve a levantar si se cae |
+| `app/pc.py`, `app/windows.py` | Mouse, teclado, volumen y energía, hablando directo con Windows |
+| `app/media.py` | Pausa y adelanta en el reproductor mismo, sin importar qué ventana esté adelante |
+| `app/tv.py` | Tele LG |
+| `app/static/index.html` | La página del celular |
+
+Está en Python, sin librerías obligatorias; `app/requisitos.txt` son las que usa el instalador
+para el control directo del reproductor. Para verlo sin tocar el PC (sirve en cualquier sistema):
+
+```bash
+python app/server.py --simulate --panel
+```
+
+Pruebas (`tests/`; en GitHub se corren solas con cada cambio, también en Windows):
+
+```bash
+pip install websockets && python -m unittest discover -s tests
+npm install --no-save playwright && node tests/celular.test.js
+```
+
+El modo de vincular la tele con código se basa en
+[aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Apache 2.0).

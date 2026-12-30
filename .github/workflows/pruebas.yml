@@ -52,21 +52,19 @@ jobs:
         continue-on-error: true
       - name: Instalar sobre la versión anterior
         run: tests\windows\instalacion.ps1
-      - name: Manejar un video con Edge y Chrome
-        if: ${{ !cancelled() }}
-        run: tests\windows\como_usuario.ps1 "python tests\windows\test_control.py" 10
-      - name: Avisar cuando Windows no deja controlar nada
+      - name: Manejar un video con Edge y Chrome, sin permisos de administrador
         if: ${{ !cancelled() }}
         run: |
-          $politica = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
-          Set-ItemProperty $politica ConsentPromptBehaviorAdmin 2
-          Set-ItemProperty $politica PromptOnSecureDesktop 1
-          tests\windows\como_usuario.ps1 "python tests\windows\test_control.py aviso" 2
-          $aviso = $LASTEXITCODE
-          Get-Process consent -ErrorAction SilentlyContinue | Stop-Process -Force
-          Set-ItemProperty $politica ConsentPromptBehaviorAdmin 0
-          tests\windows\como_usuario.ps1 "python tests\windows\test_control.py bloqueo" 2
-          exit ($aviso + $LASTEXITCODE)
+          $yo = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
+          Register-ScheduledTask bloc-admin -Principal $yo -Action (New-ScheduledTaskAction notepad.exe) | Out-Null
+          Register-ScheduledTask cerrar-bloc -Principal $yo -Action (New-ScheduledTaskAction taskkill.exe '/im notepad.exe /f') | Out-Null
+          Get-CimInstance Win32_Process -Filter "Name LIKE 'py%'" | Where-Object CommandLine -like '*ControlRemoto*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          tests\windows\como_usuario.ps1 -Limitado "start `"`" `"$([Environment]::GetFolderPath('Startup'))\Control remoto.lnk`" & whoami /groups | findstr Mandatory"
+          Start-Sleep 3
+          tests\windows\como_usuario.ps1 -Limitado "python tests\windows\test_control.py" 10
+      - name: Avisar cuando el PC está bloqueado
+        if: ${{ !cancelled() }}
+        run: tests\windows\como_usuario.ps1 -Limitado "python tests\windows\test_control.py bloqueo" 2
       - name: Reinstalar y desinstalar
         if: ${{ !cancelled() }}
         run: tests\windows\instalacion.ps1 -Parte desinstalar

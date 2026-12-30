@@ -65,7 +65,7 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
     Start-Sleep 5
     $creadas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
     Anotar "INFO  al escuchar sin permiso, Windows creó $($creadas.Count) bloqueos: $(($creadas | ForEach-Object Name) -join '; ')"
-    Get-Process rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force  # el aviso del cortafuegos
+    Anotar "INFO  ventanas a la vista:`n$(Como-Persona 'python tests\windows\test_control.py mirar')"
     $creadas | Remove-NetFirewallRule
     Anotar "INFO  versión anterior desde otro equipo, sin permiso: $(Desde-Otro-Equipo)"
     New-NetFirewallRule -Name prueba -DisplayName prueba -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 | Out-Null
@@ -104,6 +104,13 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
     Revisar 'otro equipo de la red llega al control' ($desde -eq 'control-remoto') $desde
     $nuevas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
     Revisar 'Windows no vuelve a preguntar por el cortafuegos' (-not $nuevas) (($nuevas | ForEach-Object Name) -join '; ')
+    # ¿Y si la persona recién ahora cierra el aviso que dejó la versión anterior?
+    Anotar (Como-Persona 'python tests\windows\test_control.py cerrar_aviso')
+    Start-Sleep 2
+    $nuevas = @(Bloqueos | Where-Object { $antes -notcontains $_.Name })
+    Revisar 'cerrar un aviso viejo del cortafuegos no vuelve a bloquear' (-not $nuevas) (($nuevas | ForEach-Object Name) -join '; ')
+    $desde = Desde-Otro-Equipo
+    Revisar 'otro equipo sigue llegando' ($desde -eq 'control-remoto') $desde
     Revisar 'el control de videos quedó instalado' (Test-Path "$Destino\lib\winrt\windows\media\control")
     Anotar ('INFO  registro: ' + ((Get-Content "$Destino\registro.log" -Encoding UTF8) -join ' / '))
     Terminar
@@ -143,6 +150,6 @@ New-Item -ItemType Directory -Force "$perfil\perfil" | Out-Null
 $salida = Como-Persona "set `"USERPROFILE=$perfil\perfil`"& set `"PATH=$perfil\python\Scripts;%PATH%`"& call `"$Repo\INSTALAR.bat`""
 Revisar 'instala con tildes en la carpeta de la persona' ($codigo -eq 0 -and (Test-Path "$perfil\perfil\ControlRemoto\app\server.py")) "código $codigo"
 if ($codigo) { Anotar $salida }
-$lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($Inicio)
-Revisar 'los accesos directos quedan bien escritos' ($lnk.TargetPath -eq "$perfil\python\Scripts\pythonw.exe") $lnk.TargetPath
+$accesos = @(Get-ChildItem "$perfil\perfil" -Recurse -Filter 'Control remoto.lnk' | ForEach-Object { (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName).TargetPath })
+Revisar 'los accesos directos quedan bien escritos' ("$accesos" -eq "$perfil\python\Scripts\pythonw.exe $perfil\python\Scripts\pythonw.exe") "$accesos"
 Terminar

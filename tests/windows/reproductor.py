@@ -24,7 +24,7 @@ PAGE = """<!doctype html><meta charset="utf-8"><title>Video de prueba</title>
  #box:fullscreen{width:100vw;height:100vh}
  .quieto{cursor:none}
 </style>
-<div id="box"><video id="v" src="/tono.wav" loop style="width:100%;height:100%"></video></div>
+<div id="box"><video id="v" src="/tono.wav" autoplay loop style="width:100%;height:100%"></video></div>
 <input id="caja" size="40">
 <div style="height:3000px">contenido</div>
 <script>
@@ -118,6 +118,7 @@ class Reproductor:
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", puerto), H)
         self.httpd.daemon_threads = True
+        self.httpd.handle_error = lambda *_: None  # el navegador corta conexiones al cerrarse
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
     # --- navegador --------------------------------------------------------
