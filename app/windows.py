@@ -106,7 +106,10 @@ def button(name, action):
 def press(combo):
     """Pulsa una tecla o combinación: 'f', 'ctrl+w', 'alt+left'."""
     if combo in ("alt+tab", "win+d") and blocked() == "admin":
-        return _leave_admin_window(_behind() if combo == "alt+tab" else None)
+        if not _leave_admin_window():
+            raise Blocked("No encontré otra ventana a la que cambiar")
+        if combo == "alt+tab":
+            return
     codes = [_vk(part) for part in combo.split("+")]
     _send(*[_key(vk) for vk in codes])
     time.sleep(0.02)
@@ -196,43 +199,55 @@ def _is_admin(window):
 
 # --- Salir de una ventana de administrador ----------------------------------------
 _CALLBACK = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+_NOT_IN_ALT_TAB = 0x80 | 0x08000000  # ventanas auxiliares, y las que nunca reciben el teclado
 user32.EnumWindows.argtypes = [_CALLBACK, w.LPARAM]
-user32.FindWindowW.restype = w.HWND
-user32.FindWindowW.argtypes = [w.LPCWSTR, w.LPCWSTR]
-user32.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
-for _function in (user32.IsWindowVisible, user32.IsIconic, user32.GetWindowTextLengthW, user32.SetForegroundWindow):
+user32.GetWindow.restype = w.HWND
+user32.GetWindow.argtypes = [w.HWND, w.UINT]
+user32.GetWindowLongW.argtypes = user32.ShowWindowAsync.argtypes = [w.HWND, ctypes.c_int]
+for _function in (user32.IsWindowVisible, user32.IsIconic, user32.GetWindowTextLengthW):
     _function.argtypes = [w.HWND]
-user32.GetWindowLongW.argtypes = [w.HWND, ctypes.c_int]
 dwmapi.DwmGetWindowAttribute.argtypes = [w.HWND, w.DWORD, ctypes.c_void_p, w.DWORD]
 
 
-def _behind():
-    """La primera ventana, de adelante hacia atrás, que sí se puede controlar."""
+def _other_windows():
+    """Las ventanas que sí se pueden controlar, de adelante hacia atrás."""
     found = []
 
     @_CALLBACK
     def check(window, _):
-        cloaked = w.DWORD()
-        dwmapi.DwmGetWindowAttribute(window, 14, byref(cloaked), 4)
-        if (user32.IsWindowVisible(window) and not user32.IsIconic(window) and not cloaked.value
-                and user32.GetWindowTextLengthW(window) and not user32.GetWindowLongW(window, -20) & 0x80
-                and not _is_admin(window)):
+        hidden = w.DWORD()
+        dwmapi.DwmGetWindowAttribute(window, 14, byref(hidden), 4)
+        if (user32.IsWindowVisible(window) and not hidden.value and not user32.IsIconic(window)
+                and user32.GetWindowTextLengthW(window) and not user32.GetWindow(window, 4)
+                and not user32.GetWindowLongW(window, -20) & _NOT_IN_ALT_TAB and not _is_admin(window)):
             found.append(window)
-        return not found
+        return True
     user32.EnumWindows(check, 0)
-    return found[0] if found else None
+    return found
 
 
-def _leave_admin_window(to=None):
-    """Le pide al Explorador que muestre el escritorio, porque a esa ventana no se le puede hacer nada."""
-    user32.PostMessageW(user32.FindWindowW("Shell_TrayWnd", None), 0x0111, 407, 0)
-    for _ in range(30):
-        time.sleep(0.05)
-        if blocked() != "admin":
-            break
-    move(0, 0)  # da permiso para poner otra ventana adelante (ver open_url)
-    if to:
-        user32.SetForegroundWindow(to)
+def _leave_admin_window():
+    """Pone adelante la ventana que estaba detrás de una de administrador. False si no se pudo.
+
+    A la de administrador no se le puede hacer nada, ni Windows deja quitarle el lugar. Pero
+    cuando otra ventana se minimiza y vuelve, Windows la pone adelante.
+    """
+    for window in _other_windows()[:3]:
+        user32.ShowWindowAsync(window, 6)
+        _until(lambda: user32.IsIconic(window))
+        user32.ShowWindowAsync(window, 9)
+        if _until(lambda: blocked() != "admin"):
+            return True
+    return False
+
+
+def _until(check, seconds=1.0):
+    limit = time.time() + seconds
+    while not check():
+        if time.time() > limit:
+            return False
+        time.sleep(0.02)
+    return True
 
 
 # --- Volumen (Core Audio) -------------------------------------------------------
@@ -331,7 +346,7 @@ def suspend():
 
 
 def screen_off():
-    user32.PostMessageW(0xFFFF, 0x0112, 0xF170, 2)
+    user32.PostMessageW(w.HWND(0xFFFF), 0x0112, w.WPARAM(0xF170), w.LPARAM(2))
 
 
 class _POWER(ctypes.Structure):

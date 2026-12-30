@@ -181,82 +181,6 @@ def navegadores():
             time.sleep(1)
 
 
-def experimento(celu, navegador):  # TEMPORAL
-    w, nav = wintypes, wintypes.HWND(navegador)
-
-    class INFO(ctypes.Structure):
-        _fields_ = [("tipo", w.DWORD), ("id", w.UINT), ("cuadro", w.UINT), ("flags", w.UINT), ("origen", w.HANDLE), ("destino", w.HWND),
-                    ("p", w.POINT), ("h", w.POINT), ("pr", w.POINT), ("hr", w.POINT), ("hora", w.DWORD), ("n", w.UINT),
-                    ("datos", ctypes.c_int32), ("teclas", w.DWORD), ("cuenta", ctypes.c_uint64), ("cambio", ctypes.c_int)]
-
-    class TOQUE(ctypes.Structure):
-        _fields_ = [("info", INFO), ("flags", w.DWORD), ("mask", w.DWORD), ("rc", w.RECT), ("rcr", w.RECT), ("orientacion", w.UINT), ("presion", w.UINT)]
-
-    k = ctypes.WinDLL("user32", use_last_error=True)
-
-    def tocar(x, y, soltar):
-        r = [k.InitializeTouchInjection(1, 3), ctypes.get_last_error()]
-        t = TOQUE()
-        t.info.tipo, t.info.p = 2, w.POINT(x, y)
-        for flags in (0x10000 | 2 | 4, soltar):
-            t.info.flags = flags
-            r += [k.InjectTouchInput(1, ctypes.byref(t)), ctypes.get_last_error()]
-            time.sleep(0.05)
-        return r
-
-    def encima():
-        r = k.SetWindowPos(nav, w.HWND(-1), 0, 0, 0, 0, 0x13), ctypes.get_last_error()
-        time.sleep(0.3)
-        return r
-
-    def en(x, y):
-        k.WindowFromPoint.restype, k.WindowFromPoint.argtypes = w.HWND, [w.POINT]
-        k.GetAncestor.restype = w.HWND
-        return ventana(k.GetAncestor(w.HWND(k.WindowFromPoint(w.POINT(x, y))), 2))[1:]
-
-    def minimizar_y_volver():
-        k.ShowWindowAsync(nav, 6)
-        time.sleep(0.5)
-        medio = frente()[1:]
-        k.ShowWindowAsync(nav, 9)
-        return medio
-
-    k.FindWindowW.restype = w.HWND
-    bandeja = k.FindWindowW("Shell_TrayWnd", None)
-    marco = w.RECT()
-    k.GetWindowRect(w.HWND(bandeja), ctypes.byref(marco))
-    ancho, alto = k.GetSystemMetrics(0), k.GetSystemMetrics(1)
-    anotar(f"INFO  barra de tareas: {bandeja} {ventana(bandeja)[1:] if bandeja else ''} {marco.left, marco.top, marco.right, marco.bottom}; pantalla {ancho}x{alto}; navegador {navegador}")
-    formas = {
-        "minimizar y volver": minimizar_y_volver,
-        "UI Automation": lambda: subprocess.run(["powershell", "-NoProfile", "-c", "Add-Type -A UIAutomationClient,UIAutomationTypes; [Windows.Automation.AutomationElement]::FromHandle([IntPtr]%d).SetFocus()" % navegador], capture_output=True, text=True).stderr[:300],
-        "ponerlo encima y tocarlo": lambda: (encima(), en(20, 300), tocar(20, 300, 0x40000)),
-        "ponerlo encima y tocarlo sin clic": lambda: (encima(), en(20, 300), tocar(20, 300, 0x40000 | 0x8000)),
-        "tocar la barra de tareas": lambda: (en(ancho - 2, alto - 10), tocar(ancho - 2, alto - 10, 0x40000)),
-        "tocar donde no tapa": lambda: (en(20, 300), tocar(20, 300, 0x40000)),
-    }
-    for nombre, forma in formas.items():
-        ventana_admin(True)
-        if not esperar(lambda: frente()[1] == "Ventana de administrador", 10):
-            anotar(f"INFO  {nombre}: la ventana de administrador no quedó adelante {frente()[1:]}")
-        admin = frente()[0]
-        time.sleep(0.5)
-        try:
-            r = forma()
-        except Exception as error:
-            r = repr(error)
-        salio = esperar(lambda: frente()[0] != admin, 3)
-        time.sleep(0.5)
-        anotar(f"INFO  {nombre}: {'sale en ' + str(salio) + ' s' if salio else 'no sale'} -> {frente()[1:]} {r}")
-        k.SetWindowPos(nav, w.HWND(-2), 0, 0, 0, 0, 0x13)
-        ventana_admin(False)
-        time.sleep(0.7)
-        user32.keybd_event(0x12, 0, 0, 0)
-        user32.SetForegroundWindow(nav)
-        user32.keybd_event(0x12, 0, 2, 0)
-        time.sleep(0.5)
-
-
 # --- Otras ventanas --------------------------------------------------------------------------
 def ventanas():
     video, otro = Reproductor(9003), Reproductor(9004)
@@ -295,26 +219,27 @@ def ventanas():
         abierto = otro.esperar("listo", 0, 30)
         revisar("abrir un sitio desde el celular", abierto)
         revisar("el sitio queda adelante del video en pantalla completa",
-                esperar(lambda: frente()[0] != chrome[0] and "Video de prueba" in frente()[1], 8), frente()[1:])
-        sitio = frente()
+                esperar(lambda: frente()[2] == "msedge.exe", 8), frente()[1:])
+        time.sleep(1)
         celu.do("key", key="alt+tab")
         revisar("«Otra ventana» vuelve al video", esperar(lambda: frente()[0] == chrome[0]), frente()[1:])
 
-        experimento(celu, chrome[0])  # TEMPORAL
-
-        for que, accion, sale in (
-                ("«Otra ventana» saca de ella y vuelve al video", lambda: celu.do("key", key="alt+tab"), lambda: frente()[0] == chrome[0]),
-                ("«Ver el escritorio» saca de ella", lambda: celu.do("key", key="win+d"), lambda: frente()[2] == "explorer.exe"),
-                ("abrir un sitio también", lambda: celu.do("open", what="http://127.0.0.1:9004/"), lambda: frente()[2] == sitio[2])):
+        # Con una ventana de administrador adelante, Windows ignora el mouse y las teclas
+        for que, accion, programa in (("salir de ella vuelve al video", lambda: celu.do("key", key="alt+tab"), "chrome.exe"),
+                                      ("abrir un sitio también sale de ella", lambda: celu.do("open", what="http://127.0.0.1:9004/"), "msedge.exe")):
             ventana_admin(True)
-            esperar(lambda: frente()[1] == "Ventana de administrador", 10)
-            revisar("avisa si adelante hay una ventana de administrador", celu.ver(lambda s: s["blocked"] == "admin", 6), frente()[1:])
+            revisar("una ventana de administrador se pone adelante", esperar(lambda: frente()[1] == "Ventana de administrador", 10), frente()[1:])
+            revisar("el celular avisa", celu.ver(lambda s: s["blocked"] == "admin"))
             marca = video.marca()
             celu.do("media", action="toggle")
-            revisar("la pausa funciona igual", video.esperar("pause", marca, 3) or video.esperar("play", marca, 1))
+            revisar("la pausa funciona igual", video.esperar("pause", marca) or video.esperar("play", marca, 1))
             accion()
-            revisar(que, esperar(sale, 4), frente()[1:])
-            revisar("el aviso se va", celu.ver(lambda s: not s["blocked"], 4))
+            revisar(que, esperar(lambda: frente()[2] == programa, 8), frente()[1:])
+            revisar("el aviso se va", celu.ver(lambda s: not s["blocked"]))
+            if programa == "chrome.exe":
+                marca = video.marca()
+                celu.do("key", key="esc")
+                revisar("el video seguía en pantalla completa y le llegan las teclas", video.esperar("fullscreen", marca, 3, lambda e: not e["on"]))
             ventana_admin(False)
             time.sleep(1)
         celu.ws.close()

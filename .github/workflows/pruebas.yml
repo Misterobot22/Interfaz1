@@ -67,7 +67,7 @@ jobs:
           Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0
           Get-CimInstance Win32_Process -Filter "Name LIKE 'py%'" | Where-Object CommandLine -like '*ControlRemoto*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
           Stop-Process -Name msedge, explorer -Force -ErrorAction SilentlyContinue
-          tests\windows\como_usuario.ps1 -Limitado "start explorer.exe & ping -n 5 127.0.0.1 >nul & start `"`" `"$([Environment]::GetFolderPath('Startup'))\Control remoto.lnk`" & whoami /groups | findstr Level"
+          tests\windows\como_usuario.ps1 -Limitado "start `"`" `"$([Environment]::GetFolderPath('Startup'))\Control remoto.lnk`" & whoami /groups | findstr Level"
           $yo = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
           $python = (Get-Command python).Source.Replace('python.exe', 'pythonw.exe')
           Register-ScheduledTask ventana-admin -Principal $yo -Action (New-ScheduledTaskAction $python "`"$PWD\tests\windows\ventana.py`" `"Ventana de administrador`"") | Out-Null
