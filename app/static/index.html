@@ -413,6 +413,8 @@ function proof(key, ...parts) {  // HMAC-SHA256
 const page = random(8);
 let key = (location.hash.match(/k=([\w-]+)/) || [])[1] || store.get('key');
 let ws, nonce, mine, ready = false, tries = 0, retry, seen = 0, pinged = 0, brokenAt = 0, searching = false, number = 0;
+// «&ip» en la dirección: por el nombre del PC no se pudo conectar, así que no insiste
+let named = !/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.standalone || location.hash.includes('&ip');
 const waiting = new Map();  // órdenes que el PC todavía no confirma
 const time = () => performance.now();
 
@@ -469,7 +471,7 @@ const receive = {
     $('#login').hidden = $('#lost').hidden = true;
     for (const w of waiting.values()) { w.sent = time(); raw(w.message); }
     if (current === 'tv') act('tv', { action: 'open' });
-    show();
+    show(); useName($('#pcName').textContent);
   },
   ack(m) { waiting.delete(m.n); },
   m() { pads.forEach((p) => p.delivered()); },
@@ -512,33 +514,50 @@ document.addEventListener('visibilitychange', wake);
 addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
 addEventListener('online', wake);
 
+/* ¿En esa dirección está este PC (y no otro)? Devuelve sus IP, o null. */
+const home = () => JSON.parse(store.get('pc') || '{}');
+const port = () => home().port || location.port || 80;
+async function probe(host) {
+  const n = random(8), abort = new AbortController(), timer = setTimeout(() => abort.abort(), 1800);
+  try {
+    const reply = await (await fetch(`http://${host}:${port()}/ping?n=${n}`, { signal: abort.signal, cache: 'no-store' })).json();
+    return reply.mac === proof(key, 'ping', n) ? reply.ips : null;
+  } catch (e) { return null; } finally { clearTimeout(timer); }
+}
+const isIP = (host) => /^\d+(\.\d+){3}$/.test(host);
+const move = (host) => location.replace(`http://${host}:${port()}/#k=${key}${isIP(location.hostname) ? '' : '&ip'}`);
+
+/* El iPhone entiende el nombre del PC, que no cambia nunca: mejor que eso quede en favoritos. */
+async function useName(pc) {
+  if (named || !isIP(location.hostname)) return;
+  named = true;
+  const name = pc.toLowerCase() + '.local';
+  if (await probe(name)) move(name);
+}
+
 /* Si el PC cambió de dirección, lo busca en la WiFi y se pasa a la nueva. */
 async function search() {
   if (searching || document.hidden) return;
   searching = true;
-  const pc = JSON.parse(store.get('pc') || '{}'), port = pc.port || location.port || 80, n = random(8);
-  const expected = proof(key, 'ping', n);
-  const probe = async (host) => {
-    const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 1800);
-    try {
-      const reply = await (await fetch(`http://${host}:${port}/ping?n=${n}`, { signal: abort.signal, cache: 'no-store' })).json();
-      return reply.mac === expected ? (reply.ips.includes(host) ? host : reply.ips[0]) : null;
-    } catch (e) { return null; } finally { clearTimeout(timer); }
-  };
+  const pc = home();
   const first = async (hosts) => {
     const todo = [...hosts];
     let found = null;
-    const worker = async () => { while (todo.length && !found && !ready) found = (await probe(todo.shift())) || found; };
+    const worker = async () => {
+      while (todo.length && !found && !ready) {
+        const host = todo.shift(), ips = await probe(host);
+        if (ips) found = found || (ips.includes(host) ? host : ips[0]);
+      }
+    };
     await Promise.all(Array.from({ length: 48 }, worker));
     return found;
   };
   const known = new Set([location.hostname, ...(pc.ips || [])]);
-  const nets = new Set([...known].filter((h) => /^\d+(\.\d+){3}$/.test(h)).map((h) => h.replace(/\d+$/, '')));
+  const nets = new Set([...known].filter(isIP).map((h) => h.replace(/\d+$/, '')));
   const near = [...known, ...(pc.name ? [pc.name.toLowerCase() + '.local'] : [])];
   const host = await first(near) || await first([...nets].flatMap((net) => Array.from({ length: 254 }, (_, i) => net + (i + 1))));
   if (host && !ready) {
-    if (host === location.hostname) connect();
-    else location.replace(`http://${host}:${port}/#k=${key}`);
+    if (host === location.hostname) connect(); else move(host);
   }
   setTimeout(() => { searching = false; }, 8000);
 }

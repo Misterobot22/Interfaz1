@@ -9,6 +9,8 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const BROWSER = process.env.BROWSER || 'chromium';
 const PHONE = playwright.devices[BROWSER === 'webkit' ? 'iPhone 13' : 'Pixel 7'];
 const HOME = '127.0.0.1', MOVED = '127.0.0.77';
+// Chrome permite inventar el nombre de red del PC; y sin proxy, que algunos equipos de prueba tienen
+const ARGS = BROWSER === 'chromium' ? ['--host-resolver-rules=MAP *.local 127.0.0.1', '--proxy-server=direct://'] : [];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* El PC: un proceso con el servidor de verdad, que anota lo que se le pide. */
@@ -98,15 +100,32 @@ const buttons = {
     await page.click('#noteTimer button');
     await pc.until('cancelado', async () => !(await page.isVisible('#noteTimer')));
   },
-  async 'un celular nuevo entra con el PIN y queda vinculado'({ pc, browser }) {
-    const context = await browser.newContext(PHONE), page = await context.newPage();
+  async 'un celular nuevo entra con el PIN y queda vinculado'({ pc }) {
+    const browser = await playwright[BROWSER].launch({ args: ARGS }), page = await (await browser.newContext(PHONE)).newPage();
     await page.goto(`http://${HOME}:${pc.port}/`); await page.waitForSelector('#login:not([hidden])');
     await page.fill('#pin', pc.config.pin === '111111' ? '222222' : '111111'); await page.click('#pinForm button');
     await pc.until('rechazo', async () => (await page.textContent('#pinError')).includes('incorrecto'));
     await page.fill('#pin', pc.config.pin); await page.click('#pinForm button');
     await pc.until('conectar', () => page.$('body.on'));
     await page.reload(); await pc.until('conectar sin PIN', () => page.$('body.on'));
-    await context.close();
+    await browser.close();
+  },
+  async 'un iPhone se queda con el nombre del PC, y si así no conecta vuelve al número'({ pc }) {
+    if (BROWSER !== 'chromium') return 'se prueba en Chrome, que permite inventar nombres de red';
+    const browser = await playwright.chromium.launch({ args: ARGS });
+    const number = `http://${HOME}:${pc.port}/#k=${pc.config.key}`;
+    for (const works of [true, false]) {
+      const page = await (await browser.newContext(playwright.devices['iPhone 13'])).newPage();
+      if (!works) await page.routeWebSocket(/\.local/, (ws) => ws.close());
+      let pages = 0; page.on('load', () => pages++);
+      await page.goto(number); await page.waitForURL(/\.local/);
+      if (!works) await page.waitForURL(number);
+      await page.waitForSelector('body.on'); pc.log = '';
+      await page.click('[data-media=toggle]'); await pc.done('toggle ()'); await wait(1500);
+      assert.equal(pages, works ? 2 : 3, 'no debe seguir saltando de una dirección a otra');
+    }
+    await browser.close();
+    return null;
   },
   async 'desvincular corta el acceso'({ pc, page }) {
     const old = pc.config.key;  // el panel solo atiende a este mismo PC, que aquí es el que prueba
@@ -167,8 +186,10 @@ async function fingers(context, page) {
   }, [type, points]);
 }
 
-async function group(browser, tests, port) {
-  const pc = new PC(port), context = await browser.newContext(PHONE);
+async function group(tests, port) {
+  // Perfil permanente, como el de un celular: conserva la página guardada
+  const pc = new PC(port), context = await playwright[BROWSER].launchPersistentContext(path.join(pc.data, 'perfil'),
+    { ...PHONE, args: ARGS });
   context.setDefaultTimeout(4000);
   let failed = 0;
   const watch = (p) => {
@@ -181,16 +202,15 @@ async function group(browser, tests, port) {
   for (const [name, test] of Object.entries(tests)) {
     const late = wait(40000).then(() => { throw new Error('se quedó pegada'); });
     late.catch(() => {});
-    try { const note = await Promise.race([test({ pc, page, context, browser, touch }), late]); console.log(`  ✔ ${name}${note ? ` (${note})` : ''}`); }
+    try { const note = await Promise.race([test({ pc, page, context, touch }), late]); console.log(`  ✔ ${name}${note ? ` (${note})` : ''}`); }
     catch (e) { failed++; console.log(`  ✘ ${name}\n${e.message}`); }
   }
-  await pc.stop(); fs.rmSync(pc.data, { recursive: true });
+  await context.close(); await pc.stop(); fs.rmSync(pc.data, { recursive: true });
   return failed;
 }
 
 (async () => {
-  const browser = await playwright[BROWSER].launch();
-  const failed = (await Promise.all([group(browser, buttons, 8791), group(browser, connection, 8792)])).reduce((a, b) => a + b);
+  const failed = (await Promise.all([group(buttons, 8791), group(connection, 8792)])).reduce((a, b) => a + b);
   console.log(failed ? `${failed} pruebas fallaron` : `Todo bien en ${BROWSER}`);
   process.exit(failed ? 1 : 0);
 })();
