@@ -9,8 +9,13 @@ $base = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString('N'))
     '@echo off', 'chcp 65001 >nul', "cd /d `"$PWD`"", "set `"PATH=$env:PATH`"", 'set PYTHONUTF8=1',
     "($Orden) <nul >`"$base.txt`" 2>&1", "echo %errorlevel% >`"$base.fin`""
 ) -join "`r`n"))
-$accion = if ($Limitado) { New-ScheduledTaskAction -Execute runas.exe -Argument "/trustlevel:0x20000 /machine:amd64 `"cmd.exe /c $base.cmd`"" }
-          else { New-ScheduledTaskAction -Execute cmd.exe -Argument "/c `"$base.cmd`"" }
+$accion = New-ScheduledTaskAction -Execute cmd.exe -Argument "/c `"$base.cmd`""
+if ($Limitado) {
+    # Windows arranca un programa marcado con nivel «medio» en ese nivel, y sus hijos lo heredan
+    $medio = Join-Path $env:RUNNER_TEMP 'cmd-medio.exe'
+    if (-not (Test-Path $medio)) { Copy-Item "$env:SystemRoot\System32\cmd.exe" $medio; icacls $medio /setintegritylevel M | Out-Null }
+    $accion = New-ScheduledTaskAction -Execute conhost.exe -Argument "--headless `"$medio`" /c `"$base.cmd`""
+}
 $persona = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
 $ajustes = New-ScheduledTaskSettingsSet -Priority 4 -AllowStartIfOnBatteries
 $tarea = Split-Path $base -Leaf

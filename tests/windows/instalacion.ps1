@@ -29,10 +29,17 @@ function Como-Persona($orden, $minutos = 5) {
 }
 function Bloqueos { @(Get-NetFirewallRule -Direction Inbound -Action Block -ErrorAction SilentlyContinue) }
 function Copias { @(Get-CimInstance Win32_Process -Filter "Name LIKE 'py%'" | Where-Object { $_.CommandLine -like "*$Destino\app\server.py*" }) }
+function Mi-Direccion {  # la red de los contenedores tarda en aparecer
+    foreach ($i in 1..60) {
+        $ip = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'vEthernet (nat)' -ErrorAction SilentlyContinue).IPAddress
+        if ($ip) { return $ip }
+        Start-Sleep 1
+    }
+    throw 'No apareció la red de los contenedores'
+}
 function Desde-Otro-Equipo {
     # Un contenedor tiene su propia dirección: para el cortafuegos es otro aparato de la red
-    $ip = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'vEthernet (nat)').IPAddress
-    $r = docker run --rm $Imagen curl.exe -s -m 6 "http://${ip}:8765/ping" 2>$null
+    $r = docker run --rm $Imagen curl.exe -s -m 6 "http://$(Mi-Direccion):8765/ping" 2>$null
     if ("$r" -match 'control-remoto|version-anterior') { $Matches[0] } else { 'no llega' }
 }
 

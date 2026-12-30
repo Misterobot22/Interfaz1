@@ -22,7 +22,7 @@ from test_servidor import Celular  # noqa: E402
 
 DATA = Path.home() / "ControlRemoto"
 user32, kernel32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
-kernel32.OpenProcess.restype = kernel32.GetConsoleWindow.restype = user32.GetForegroundWindow.restype = ctypes.c_void_p
+kernel32.OpenProcess.restype = user32.GetForegroundWindow.restype = ctypes.c_void_p
 fallas = []
 
 
@@ -364,7 +364,6 @@ def bloqueo():
 
 
 if __name__ == "__main__":
-    user32.ShowWindow(ctypes.c_void_p(kernel32.GetConsoleWindow()), 0)  # que la ventana negra de la prueba no estorbe
     partes = sys.argv[1:] or ["navegadores", "ventanas", "estabilidad"]
     for parte in partes:
         try:

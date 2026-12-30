@@ -32,13 +32,14 @@ jobs:
           BROWSER: webkit
 
   windows:
-    name: Windows (Python ${{ matrix.python }})
+    name: Windows, ${{ matrix.prueba }} (Python ${{ matrix.python }})
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         python: ["3.10", "3.13", "3.15"]
+        prueba: [instalador, navegadores, ventanas]
     defaults:
       run:
         shell: powershell
@@ -47,24 +48,32 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+
+      - name: Instalar sobre la versión anterior
+        if: matrix.prueba == 'instalador'
+        run: tests\windows\instalacion.ps1
+      - name: Reinstalar y desinstalar
+        if: ${{ !cancelled() && matrix.prueba == 'instalador' }}
+        run: tests\windows\instalacion.ps1 -Parte desinstalar
+
       - name: Tarjeta de sonido virtual, para probar el volumen
+        if: matrix.prueba != 'instalador'
         uses: LABSN/sound-ci-helpers@v1
         continue-on-error: true
-      - name: Instalar sobre la versión anterior
-        run: tests\windows\instalacion.ps1
-      - name: Manejar un video con Edge y Chrome, sin permisos de administrador
-        if: ${{ !cancelled() }}
+      - name: Instalar, y dejarlo sin permisos de administrador como en un PC de casa
+        if: matrix.prueba != 'instalador'
         run: |
+          tests\windows\como_usuario.ps1 "call INSTALAR.bat"
+          Get-CimInstance Win32_Process -Filter "Name LIKE 'py%'" | Where-Object CommandLine -like '*ControlRemoto*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          tests\windows\como_usuario.ps1 -Limitado "start `"`" `"$([Environment]::GetFolderPath('Startup'))\Control remoto.lnk`" & whoami /groups | findstr Level"
           $yo = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
           Register-ScheduledTask bloc-admin -Principal $yo -Action (New-ScheduledTaskAction notepad.exe) | Out-Null
           Register-ScheduledTask cerrar-bloc -Principal $yo -Action (New-ScheduledTaskAction taskkill.exe '/im notepad.exe /f') | Out-Null
-          Get-CimInstance Win32_Process -Filter "Name LIKE 'py%'" | Where-Object CommandLine -like '*ControlRemoto*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-          tests\windows\como_usuario.ps1 -Limitado "start `"`" `"$([Environment]::GetFolderPath('Startup'))\Control remoto.lnk`" & whoami /groups | findstr Mandatory"
           Start-Sleep 3
-          tests\windows\como_usuario.ps1 -Limitado "python tests\windows\test_control.py" 10
-      - name: Avisar cuando el PC está bloqueado
-        if: ${{ !cancelled() }}
-        run: tests\windows\como_usuario.ps1 -Limitado "python tests\windows\test_control.py bloqueo" 2
-      - name: Reinstalar y desinstalar
-        if: ${{ !cancelled() }}
-        run: tests\windows\instalacion.ps1 -Parte desinstalar
+      - name: Manejar un video con Edge y Chrome
+        if: ${{ !cancelled() && matrix.prueba == 'navegadores' }}
+        run: tests\windows\como_usuario.ps1 -Limitado "python tests\windows\test_control.py navegadores" 8
+      - name: Volumen, otras ventanas, que no se caiga y PC bloqueado
+        if: ${{ !cancelled() && matrix.prueba == 'ventanas' }}
+        run: tests\windows\como_usuario.ps1 -Limitado "python tests\windows\test_control.py ventanas estabilidad bloqueo" 8
