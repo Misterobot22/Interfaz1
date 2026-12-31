@@ -31,6 +31,12 @@ No se necesita el control de la tele.
 2. En el celular, pestaña **Tele** → **Buscar mi tele**.
 3. Escribe en el celular el código que aparece en la tele.
 
+**¿La tele no está en la WiFi?** Enchúfale un mouse USB (sirve el del PC, no uno Bluetooth) y
+aprieta una vez el botón de la tele. Con el puntero entra al engranaje → *Todos los ajustes* →
+*General* → *Red* → *Conexión a Internet* → *Conexión Wi-Fi* (en teles de 2020 o antes, *Conexión*
+o *Red* → *Conexión Wi-Fi*), elige tu red y escribe la clave en la pantalla. O conéctala al router
+con un cable de red: así se conecta sola, sin entrar a los menús.
+
 Sirve para teles LG con webOS (2014 en adelante). Algunas antiguas no muestran un código sino un
 aviso para aceptar: si el control no funciona, se puede aceptar con un mouse USB conectado a la tele.
 

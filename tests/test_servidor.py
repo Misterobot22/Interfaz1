@@ -13,6 +13,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 logging.disable(logging.CRITICAL)
@@ -112,6 +113,13 @@ class ServidorTest(unittest.TestCase):
         other.send(t="pin", pin=self.config["pin"])
         self.assertIn("Espera", other.get("denied")["error"])
         self.connect()  # los celulares ya vinculados siguen entrando
+
+    def test_la_tele_tambien_se_busca_en_un_cable_directo(self):
+        redes = [("192.168.1.10", "Realtek Wi-Fi", True, True), ("192.168.137.1", "Realtek Ethernet", False, False),
+                 ("172.20.0.1", "Hyper-V Virtual Ethernet Adapter", False, False)]
+        with mock.patch.object(simulated, "adapters", lambda: redes):
+            self.assertEqual(self.app.addresses(), ["192.168.1.10"])  # la que usan los celulares
+            self.assertEqual(self.app.tv.addresses(), ["192.168.1.10", "192.168.137.1"])
 
     def test_el_panel_solo_se_ve_desde_este_pc(self):
         self.assertEqual(self.http_get("/pc/info")[0], 200)

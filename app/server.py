@@ -67,7 +67,7 @@ class App:
         self.system = system
         self.name = socket.gethostname()
         self.pc = PC(system, player)
-        self.tv = TV(config, self.push_tv, self.addresses, system.mac_of)
+        self.tv = TV(config, self.push_tv, lambda: self.addresses(direct=True), system.mac_of)
         self.phones = set()
         self.executed = {}  # última orden recibida de cada página abierta
         self.last_seen = None  # última vez que hubo un celular conectado
@@ -79,8 +79,11 @@ class App:
         self.ui = hashlib.sha256(page).hexdigest()[:12]
         self.page = page.replace(b"__UI__", self.ui.encode())
 
-    def addresses(self):
-        """IP de este PC en la casa, de la más probable a la menos."""
+    def addresses(self, direct=False):
+        """IP de este PC en la casa, de la más probable a la menos.
+
+        Con `direct`, también las que no tienen salida: un cable que va del PC a la tele.
+        """
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             try:
                 sock.connect(("10.255.255.255", 1))  # no envía nada: solo elige por dónde saldría
@@ -88,7 +91,7 @@ class App:
             except OSError:
                 main = "127.0.0.1"
         real = [ip for ip, text, gateway, _ in self.system.adapters()
-                if gateway and is_local(ip) and not VIRTUAL.search(text)]
+                if (gateway or direct) and is_local(ip) and not VIRTUAL.search(text)]
         return sorted(real, key=lambda ip: ip != main) or [main]
 
     def check_pin(self, pin):

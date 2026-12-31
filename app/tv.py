@@ -218,7 +218,7 @@ class TV:
         self.found = discover(self.addresses())
         self._show("none", None if self.found else
                    "No encontré la tele. Enciéndela (sirve el botón que trae la misma tele) y revisa "
-                   "que esté en la misma WiFi que el PC.")
+                   "que esté conectada a la misma red que el PC.")
 
     def _pair(self, host):
         if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", str(host).strip()):

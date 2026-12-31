@@ -93,6 +93,7 @@
   .cover h1 { font-size: 22px; margin: 0; } .cover p { max-width: 330px; } .cover ul { text-align: left; max-width: 330px; padding-left: 20px; margin: 0; }
   .cover li { margin-bottom: 8px; } .err { color: #ff8f93; min-height: 1.35em; margin: 0; }
   .steps { padding-left: 20px; margin: 8px 0 14px; } .steps li { margin-bottom: 7px; }
+  summary { padding: 12px 2px; color: var(--text); }
   .spin { width: 30px; height: 30px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
     animation: spin 1s linear infinite; margin: 14px auto; } @keyframes spin { to { transform: rotate(1turn); } }
 </style>
@@ -248,6 +249,16 @@
         <input class="t" id="tvHost" placeholder="o escribe su dirección IP" inputmode="decimal" autocomplete="off">
         <button>Usar</button>
       </form>
+      <details class="dim">
+        <summary>¿La tele no está en la WiFi y no tienes su control?</summary>
+        <ol class="steps">
+          <li>Enchufa un <b>mouse USB</b> a la tele (sirve el del PC, no uno Bluetooth) y muévelo: aparece un puntero.</li>
+          <li>Aprieta una vez el botón de la tele. En el menú que sale, haz clic en el engranaje y luego en <b>Todos los ajustes</b>.</li>
+          <li>Entra a <b>General → Red → Conexión a Internet → Conexión Wi-Fi</b>. En teles de 2020 o antes: <b>Conexión</b> (o <b>Red</b>) <b>→ Conexión Wi-Fi</b>.</li>
+          <li>Elige tu WiFi, escribe la clave con el teclado de la pantalla y vuelve a tocar <b>Buscar mi tele</b>.</li>
+        </ol>
+        <p>También sirve un <b>cable de red</b> del router a la tele: se conecta sola, sin entrar a los menús.</p>
+      </details>
     </div>
     <div data-step="searching"><div class="spin"></div><p style="text-align:center">Buscando la tele… (unos 10 segundos)</p></div>
     <div data-step="connecting"><div class="spin"></div><p style="text-align:center">Conectando con la tele…</p></div>
