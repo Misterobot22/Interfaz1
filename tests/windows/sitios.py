@@ -14,8 +14,10 @@ from test_control import anotar, esperar, frente, user32, ventana_admin  # noqa:
 SITIO = "http://127.0.0.1:9004/"
 
 
-def permiso():
+def permiso(demora=0):
     windows.move(0, 0)
+    if demora:
+        time.sleep(demora)
     return bool(windows.user32.AllowSetForegroundWindow(w.DWORD(0xFFFFFFFF)))
 
 
@@ -23,6 +25,21 @@ def como_hoy():
     if windows.blocked() == "admin":
         windows._leave_admin_window()
     return [permiso()]
+
+
+def con_demora():
+    if windows.blocked() == "admin":
+        windows._leave_admin_window()
+    return [permiso(0.01)]
+
+
+def insistiendo_con_demora():
+    """Las primeras dos veces se demora; después no."""
+    if windows.blocked() == "admin":
+        windows._leave_admin_window()
+    vistos = []
+    windows._until(lambda: vistos.append(permiso(0.01 if len(vistos) < 2 else 0)) or vistos[-1])
+    return vistos
 
 
 def insistiendo():
@@ -40,13 +57,11 @@ user32.SetCursorPos(320, 330)
 windows.button("left", "click")
 time.sleep(0.5)
 anotar(f"adelante: {frente()[1:]}")
-windows.press("f")
-time.sleep(2)
 os.startfile(SITIO)
 time.sleep(5)
 cuenta = {}
 for i in range(24):
-    forma = (como_hoy, insistiendo)[i % 2]
+    forma = (como_hoy, con_demora, insistiendo_con_demora)[i % 3]
     if frente()[2] != "chrome.exe":
         windows.press("alt+tab")
         esperar(lambda: frente()[2] == "chrome.exe", 3)
