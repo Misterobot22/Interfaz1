@@ -88,6 +88,19 @@ def frente():
     return ventana(user32.GetForegroundWindow())
 
 
+def apiladas():
+    """Las ventanas abiertas, de adelante hacia atrás: (título, programa, minimizada)"""
+    vistas = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+    def anota(cual, _):
+        if user32.IsWindowVisible(wintypes.HWND(cual)) and ventana(cual)[1]:
+            vistas.append((*ventana(cual)[1:], bool(user32.IsIconic(wintypes.HWND(cual)))))
+        return 1
+    user32.EnumWindows(anota, 0)
+    return vistas
+
+
 def esperar(cumple, segundos=5):
     inicio = time.time()
     while time.time() - inicio < segundos:
@@ -233,8 +246,10 @@ def ventanas():
             marca = video.marca()
             celu.do("media", action="toggle")
             revisar("la pausa funciona igual", video.esperar("pause", marca) or video.esperar("play", marca, 1))
+            abiertos = otro.marca()
             accion()
-            revisar(que, esperar(lambda: frente()[2] == programa, 8), frente()[1:])
+            if not revisar(que, esperar(lambda: frente()[2] == programa, 8), frente()[1:]):
+                anotar(f"      el sitio abrió: {bool(otro.desde(abiertos, 'listo'))}; ventanas: {apiladas()}")
             revisar("el aviso se va", celu.ver(lambda s: not s["blocked"]))
             if programa == "chrome.exe":
                 marca = video.marca()
