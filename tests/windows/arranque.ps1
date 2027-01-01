@@ -24,17 +24,20 @@ function Sesion { Get-Process -IncludeUserName | Where-Object UserName -eq $Cuen
 function Entrar {
     & "$PSScriptRoot\como_usuario.ps1" 'start mstsc /v:127.0.0.2 /w:1024 /h:700' | Out-Null
     foreach ($i in 1..120) { if (Sesion) { break }; Start-Sleep -Milliseconds 500 }
-    if (-not (Sesion)) {
-        Foto
-        Get-Process -IncludeUserName | Group-Object UserName | ForEach-Object { Anotar "procesos de «$($_.Name)»: $($_.Count)" }
-        Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4624, 4625, 4648 } -MaxEvents 12 -ErrorAction SilentlyContinue |
-            ForEach-Object { Anotar "$($_.Id) $($_.TimeCreated) $((($_.Message -split "`n") -match 'Account Name|Logon Type|Failure Reason|Status') -replace '\s+', ' ' -join ' | ')" }
-        throw 'No se pudo iniciar sesión'
-    }
+    if (-not (Sesion)) { Pantalla; throw 'No se pudo iniciar sesión' }
     Get-CimInstance Win32_LogonSession | Where-Object LogonType -in 2, 10 | Sort-Object StartTime | Select-Object -Last 1 -ExpandProperty StartTime
 }
-function Foto {  # qué se ve en la pantalla, para entender una falla
-    & "$PSScriptRoot\como_usuario.ps1" "powershell -NoProfile -Command `"Add-Type -AssemblyName System.Windows.Forms, System.Drawing; `$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; `$i = New-Object Drawing.Bitmap `$b.Width, `$b.Height; [Drawing.Graphics]::FromImage(`$i).CopyFromScreen(0, 0, 0, 0, `$i.Size); `$i.Save('$env:RUNNER_TEMP\pantalla.png')`"" | Out-Null
+function Pantalla {  # lo que dicen las ventanas abiertas, para entender una falla
+    Set-Content "$env:RUNNER_TEMP\pantalla.ps1" -Encoding UTF8 @'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$todo = [Windows.Automation.Condition]::TrueCondition
+foreach ($ventana in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $todo)) {
+    $textos = $ventana.FindAll('Descendants', $todo) | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique -First 30
+    "[$($ventana.Current.Name)] $($textos -join ' | ')"
+}
+'@
+    & "$PSScriptRoot\como_usuario.ps1" "powershell -NoProfile -ExecutionPolicy Bypass -File `"$env:RUNNER_TEMP\pantalla.ps1`"" | ForEach-Object { Anotar "en pantalla: $_" }
 }
 function Salir {
     if ($id = Sesion) { logoff $id }

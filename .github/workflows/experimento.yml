@@ -1,0 +1,10 @@
+name: Experimento
+on: push
+jobs:
+  entrada:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    defaults: { run: { shell: powershell } }
+    steps:
+      - uses: actions/checkout@v6
+      - run: tests\windows\entrada.ps1

@@ -236,9 +236,15 @@ def _leave_admin_window():
         user32.ShowWindowAsync(window, 6)
         _until(lambda: user32.IsIconic(window))
         user32.ShowWindowAsync(window, 9)
-        if _until(lambda: blocked() != "admin"):
+        if _until(_front_is_ours):
             return True
     return False
+
+
+def _front_is_ours():
+    """¿Se puede controlar lo de adelante? Mientras Windows cambia de ventana, no hay ninguna."""
+    window = user32.GetForegroundWindow()
+    return bool(window) and not _is_admin(window)
 
 
 def _until(check, seconds=1.0):

@@ -63,11 +63,6 @@ jobs:
       - name: Iniciar sesión de verdad, con el PC ocupado
         if: matrix.prueba == 'arranque'
         run: tests\windows\arranque.ps1
-      - uses: actions/upload-artifact@v6
-        if: failure() && matrix.prueba == 'arranque'
-        with:
-          name: pantalla
-          path: ${{ runner.temp }}\pantalla.png
 
       - name: Tarjeta de sonido virtual, para probar el volumen
         if: matrix.prueba == 'navegadores' || matrix.prueba == 'ventanas'
