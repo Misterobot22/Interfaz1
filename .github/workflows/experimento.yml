@@ -1,0 +1,50 @@
+name: Experimento
+on: push
+permissions:
+  contents: read
+jobs:
+  sitios:
+    strategy:
+      fail-fast: false
+      matrix:
+        n:
+        - 1
+        - 2
+    runs-on: windows-2025
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: powershell
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.13'
+    - run: 'tests\windows\como_usuario.ps1 "call INSTALAR.bat"
+
+        Set-ItemProperty ''HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon''
+        AutoRestartShell 0
+
+        Get-CimInstance Win32_Process -Filter "Name LIKE ''py%''" | Where-Object CommandLine
+        -like ''*ControlRemoto*'' | ForEach-Object { Stop-Process -Id $_.ProcessId
+        -Force }
+
+        Stop-Process -Name msedge, explorer -Force -ErrorAction SilentlyContinue
+
+        tests\windows\como_usuario.ps1 -Limitado "start `"`" `"$([Environment]::GetFolderPath(''Startup''))\Control
+        remoto.lnk`" & whoami /groups | findstr Level"
+
+        $yo = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType
+        Interactive -RunLevel Highest
+
+        $python = (Get-Command python).Source.Replace(''python.exe'', ''pythonw.exe'')
+
+        Register-ScheduledTask ventana-admin -Principal $yo -Action (New-ScheduledTaskAction
+        $python "`"$PWD\tests\windows\ventana.py`" `"Ventana de administrador`"")
+        | Out-Null
+
+        Start-Sleep 3
+
+        '
+    - run: tests\windows\como_usuario.ps1 -Limitado "python tests\windows\sitios.py"
+        6
