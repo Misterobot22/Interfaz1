@@ -99,7 +99,7 @@ Revisar 'si la tarea falla, se abre igual desde la carpeta Inicio' ($demora -lt 
 
 # --- El nombre del PC ------------------------------------------------------------------------------------------
 # Otros equipos de la red son contenedores: un Android, un iPhone, y una impresora que también tiene nombre
-Set-Content "$env:RUNNER_TEMP\nombre.py" @'
+Set-Content "$env:RUNNER_TEMP\nombre.py" -Encoding UTF8 @'
 import socket, struct, sys, time
 GROUP = "224.0.0.251"
 def label(name): return bytes([len(name)]) + name.lower().encode() + b"\5local\0"
