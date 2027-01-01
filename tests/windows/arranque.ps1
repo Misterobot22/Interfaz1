@@ -60,10 +60,39 @@ $yo = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$quien" -LogonType I
 Register-ScheduledTask prueba-tarea -Principal $yo -Trigger (New-ScheduledTaskTrigger -AtLogOn -User "$env:COMPUTERNAME\$quien") `
     -Action (New-ScheduledTaskAction "$dir\tarea.cmd") -Settings (New-ScheduledTaskSettingsSet -Priority 4 -AllowStartIfOnBatteries) | Out-Null
 
-foreach ($vuelta in 1..3) {
+
+# --- ¿Contesta Windows por su nombre a como pregunta un Android? -----------------------------------
+Set-Content "$dir\nombre.py" @"
+import socket, struct, subprocess, sys
+name = socket.gethostname()
+ips = [i[4][0] for i in socket.getaddrinfo(name, None, socket.AF_INET)]
+q = b''.join(bytes([len(p)]) + p.encode() for p in (name.lower(), 'local')) + b'\0'
+for ip in ips:
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind((ip, 0)); s.settimeout(3)
+    s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(ip))
+    s.sendto(struct.pack('>6H', 0x1234, 0, 1, 0, 0, 0) + q + struct.pack('>2H', 1, 1), ('224.0.0.251', 5353))
+    try:
+        data, who = s.recvfrom(2000)
+        n = struct.unpack('>6H', data[:12]); found = []
+        for i in range(12, len(data) - 14):
+            if data[i:i + 4] in (b'\0\1\0\1', b'\0\1\x80\1') and data[i + 8:i + 10] == b'\0\4': found.append(socket.inet_ntoa(data[i + 10:i + 14]))
+        print('por', ip, 'contesta', who, 'id', hex(n[0]), 'respuestas', n[3], found)
+    except OSError as e: print('por', ip, 'NO CONTESTA', e)
+"@
+python "$dir\nombre.py" | ForEach-Object { Anotar "nombre: $_" }
+Get-NetFirewallRule -DisplayName 'mDNS*' -ErrorAction SilentlyContinue | ForEach-Object { Anotar "regla: $($_.DisplayName) | $($_.Direction) | perfil $($_.Profile) | $($_.Enabled) | $($_.Action)" }
+$imagen = if ([Environment]::OSVersion.Version.Build -gt 26000) { 'ltsc2025' } else { 'ltsc2022' }
+$ErrorActionPreference = 'Continue'
+foreach ($i in 1..15) { Start-Service docker -ErrorAction SilentlyContinue; docker pull -q "mcr.microsoft.com/windows/nanoserver:$imagen" 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 2 }
+Anotar "desde un contenedor: $((docker run --rm "mcr.microsoft.com/windows/nanoserver:$imagen" cmd /c "ping -4 -n 1 $env:COMPUTERNAME.local" 2>&1) -join ' ')"
+$ErrorActionPreference = 'Stop'
+
+# --- ¿Cuánto demora con el PC ocupado, como recién prendido? -----------------------------------------
+foreach ($vuelta in 'desocupado', 'ocupado', 'ocupado otra vez') {
     Remove-Item "$dir\*.txt" -ErrorAction SilentlyContinue
-    $antes = [DateTime]::UtcNow
-    if (-not (Entrar)) { Foto "no-entro$vuelta"; Anotar 'no entró'; break }
+    $carga = @()
+    if ($vuelta -ne 'desocupado') { $carga = 1..([Environment]::ProcessorCount) | ForEach-Object { Start-Process python -ArgumentList '-c "while 1: pass"' -WindowStyle Hidden -PassThru } }
+    if (-not (Entrar)) { Foto "no-entro"; Anotar 'no entró'; break }
     foreach ($i in 1..240) { if ((Test-Path "$dir\carpeta.txt") -and (Test-Path "$dir\run.txt") -and (Test-Path "$dir\tarea.txt")) { break }; Start-Sleep 1 }
     Start-Sleep 1
     $sesion = Get-CimInstance Win32_LogonSession | Where-Object LogonType -in 2, 10 | Sort-Object StartTime | Select-Object -Last 1
@@ -71,8 +100,8 @@ foreach ($vuelta in 1..3) {
     foreach ($n in 'tarea', 'run', 'carpeta') {
         $f = "$dir\$n.txt"
         $s = if (Test-Path $f) { '{0:0.0} s' -f ([DateTime]::Parse((Get-Content $f | Select-Object -First 1), $null, 'RoundtripKind') - $t0).TotalSeconds } else { 'NO SE ABRIÓ en 4 minutos' }
-        Anotar "vuelta $vuelta, $n : $s después de iniciar sesión"
+        Anotar "$vuelta, $n : $s después de iniciar sesión"
     }
-    Foto "vuelta$vuelta"
+    $carga | Stop-Process -Force
     Salir
 }
