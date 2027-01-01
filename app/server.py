@@ -32,6 +32,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE)]
 sys.path.append(str(HERE.parent / "lib"))  # paquetes que deja el instalador
 
+import mdns  # noqa: E402
 import qr  # noqa: E402
 from config import Config  # noqa: E402
 from pc import PC  # noqa: E402
@@ -402,6 +403,8 @@ def serve(simulate):
     server = listen(config["port"])
     Handler.app = app = App(config, system, player)
     threading.Thread(target=app.tick, daemon=True, name="tick").start()
+    if system.may_answer_name():
+        mdns.Responder(app.name, system.adapters, is_local).start()
     logging.info("Listo en http://%s:%d", app.addresses()[0], config["port"])
     server.serve_forever()
 

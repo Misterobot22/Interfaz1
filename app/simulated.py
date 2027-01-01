@@ -54,6 +54,10 @@ def mac_of(host):
     return None
 
 
+def may_answer_name():
+    return True
+
+
 class Media:
     """Un video de 45 minutos que avanza solo."""
 

@@ -98,25 +98,57 @@ $demora = Demora (Entrar) 120
 Revisar 'si la tarea falla, se abre igual desde la carpeta Inicio' ($demora -lt 60) "$demora s"
 
 # --- El nombre del PC ------------------------------------------------------------------------------------------
-# Otro equipo de la red (un contenedor) lo pregunta como un Android: una sola pregunta al aire, sin puerto fijo
+# Otros equipos de la red son contenedores: un Android, un iPhone, y una impresora que también tiene nombre
 Set-Content "$env:RUNNER_TEMP\nombre.py" @'
-import socket, struct, sys
-name = sys.argv[1].lower().encode()
-s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(3)
-question = struct.pack(">6H", 7, 0, 1, 0, 0, 0) + bytes([len(name)]) + name + b"\5local\0" + struct.pack(">2H", 1, 1)
-for attempt in range(3):
-    s.sendto(question, ("224.0.0.251", 5353))
-    try: data, who = s.recvfrom(2000)
-    except OSError: continue
-    found = [socket.inet_ntoa(data[i + 10:i + 14]) for i in range(12, len(data) - 13) if data[i:i + 2] == b"\0\1" and data[i + 2] & 0x7F == 0 and data[i + 3] == 1 and data[i + 8:i + 10] == b"\0\4"]
-    print("contesta", who[0], "con", *found); break
-else: print("no contesta")
+import socket, struct, sys, time
+GROUP = "224.0.0.251"
+def label(name): return bytes([len(name)]) + name.lower().encode() + b"\5local\0"
+def listening():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("", 5353))
+    s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(GROUP) + socket.inet_aton("0.0.0.0"))
+    return s
+def ask(name, s, kind=1, group=GROUP):
+    s.settimeout(1); question = struct.pack(">6H", 7, 0, 1, 0, 0, 0) + label(name) + struct.pack(">2H", kind, 1)
+    start = time.time(); tries = 0
+    while tries < 3:
+        s.sendto(question, (group, 5353)); tries += 1
+        try:
+            while True:
+                data, who = s.recvfrom(2000)
+                if data[2] & 0x80: return f"{data[7]} respuesta: {'.'.join(map(str, data[-4:])) if data[7] else '-'} en {1000 * (time.time() - start):.0f} ms, intento {tries}"
+        except OSError: pass
+    return "nadie contesta"
+if sys.argv[1] == "impresora":
+    s = listening(); s.settimeout(60); me = socket.gethostbyname(socket.gethostname()); print("lista", flush=True)
+    while True:
+        data, who = s.recvfrom(2000)
+        if data[2] & 0x80 or label("impresora") not in data.lower(): continue
+        direct = who[1] != 5353 or data[-2] & 0x80
+        s.sendto(struct.pack(">6H", 0, 0x8400, 0, 1, 0, 0) + label("impresora") + struct.pack(">2HIH", 1, 0x8001, 120, 4) + socket.inet_aton(me), who if direct else (GROUP, 5353))
+udp = lambda family: socket.socket(family, socket.SOCK_DGRAM)
+print("Android:", ask(sys.argv[2], udp(socket.AF_INET)))
+try: print("Android, IPv6:", ask(sys.argv[2], udp(socket.AF_INET6), 28, "ff02::fb"))
+except OSError as e: print("Android, IPv6: no hay", e)
+print("iPhone:", ask(sys.argv[2], listening()))
 '@
 $ErrorActionPreference = 'Continue'
 foreach ($i in 1..40) { Start-Service docker -ErrorAction SilentlyContinue; docker pull -q $Imagen 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 2 }
 $ip = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'vEthernet (nat)').IPAddress
-$r = docker run --rm -v "$(Split-Path $python):C:\py" -v "${env:RUNNER_TEMP}:C:\prueba" $Imagen C:\py\python.exe C:\prueba\nombre.py $env:COMPUTERNAME 2>&1
-Revisar 'el PC contesta por su nombre a otro equipo' ("$r" -match "con .*$([regex]::Escape($ip))") "$r"
+$equipo = '-v', "$(Split-Path $python):C:\py", '-v', "${env:RUNNER_TEMP}:C:\prueba", $Imagen, 'C:\py\python.exe', '-X', 'utf8', 'C:\prueba\nombre.py'
+$r = docker run --rm @equipo preguntar $env:COMPUTERNAME 2>&1
+foreach ($quien in 'Android', 'iPhone') {
+    $dijo = "$r" -match "${quien}: (.*?intento \d|nadie contesta)"
+    Revisar "el PC le contesta por su nombre a un $quien" ($dijo -and $Matches[1] -match "respuesta: $([regex]::Escape($ip)) ") $(if ($dijo) { $Matches[1] } else { "$r" })
+}
+Anotar "IPv6: $("$r" -replace '.*Android, IPv6: ' -replace 'iPhone.*')"
+function Buscar-Impresora { Clear-DnsClientCache; (Resolve-DnsName impresora.local -Type A -ErrorAction SilentlyContinue | Where-Object IPAddress).IPAddress -join ' ' }
+docker run -d --name impresora @equipo impresora | Out-Null
+Start-Sleep 3
+$suya = docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' impresora
+$vista = Buscar-Impresora
+Revisar 'el PC sigue encontrando a los otros equipos por su nombre' ($vista -and $vista -eq $suya) "es $suya, la ve en «$vista»"
+if ($vista -ne $suya) { Salir; Anotar "  sin el control abierto la ve en «$(Buscar-Impresora)»; $(docker logs impresora 2>&1)" }
+docker rm -f impresora | Out-Null
 Salir
 Anotar "$script:fallas fallas"
 exit [int][bool]$script:fallas

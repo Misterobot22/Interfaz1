@@ -5,6 +5,7 @@ import socket
 import subprocess
 import threading
 import time
+import winreg
 from ctypes import POINTER, byref, sizeof
 from ctypes import wintypes as w
 
@@ -445,3 +446,17 @@ def mac_of(host):
     if iphlpapi.SendARP(w.DWORD(target), 0, byref(mac), byref(size)) or size.value != 6:
         return None
     return ":".join(f"{b:02x}" for b in mac[:6])
+
+
+def may_answer_name():
+    """¿Dejó el instalador abierto el puerto para contestar por el nombre del PC (mdns.py)?
+
+    Sin esa regla Windows mostraría el aviso del cortafuegos, y si la persona lo cierra, deja
+    bloqueado a Python para todo lo demás.
+    """
+    rules = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules"
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rules) as key:
+            return bool(winreg.QueryValueEx(key, "ControlRemoto-8765-Nombre"))
+    except OSError:
+        return False

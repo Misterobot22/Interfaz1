@@ -6,8 +6,8 @@ const { chromium, devices } = require(process.env.PLAYWRIGHT || 'playwright');
 const { spawn, spawnSync, execSync } = require('child_process');
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
 
-const PC = 'cr-pc', PHONE = 'cr-celu', ROUTER = 'cr-router', HOSTS = `/etc/netns/${PHONE}/hosts`;
-const NAME = os.hostname().toLowerCase() + '.local';
+const PC = 'cr-pc', PHONE = 'cr-celu', ROUTER = 'cr-router', ETC = `/etc/netns/${PHONE}`;
+const PYTHON = process.env.PYTHON || 'python3', NAME = os.hostname().toLowerCase() + '.local';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const run = (...lines) => lines.forEach((line) => execSync(line, { stdio: 'pipe' }));
 
@@ -19,24 +19,26 @@ function build() {
       `ip -n ${ROUTER} link set ${n} master br0 up`, `ip -n ${n} link set eth0 up`);
   }
   run(`ip -n ${PHONE} addr add 192.168.1.23/24 dev eth0`, `ip -n ${PHONE} route add default via 192.168.1.1`);
-  fs.mkdirSync(path.dirname(HOSTS), { recursive: true }); fs.writeFileSync(HOSTS, '');
+  fs.mkdirSync(ETC, { recursive: true });  // el celular busca los nombres como un Android
+  fs.writeFileSync(`${ETC}/resolv.conf`, 'nameserver 127.0.0.1\noptions attempts:1\n');
+  fs.writeFileSync(`${ETC}/nsswitch.conf`, 'hosts: files dns\n'); fs.writeFileSync(`${ETC}/hosts`, '127.0.0.1 localhost\n');
 }
 function demolish() {
   for (const n of [ROUTER, PC, PHONE]) spawnSync('ip', ['netns', 'del', n]);
-  fs.rmSync(path.dirname(HOSTS), { recursive: true, force: true });
+  fs.rmSync(ETC, { recursive: true, force: true });
 }
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'casa-')), profile = path.join(data, 'perfil');
 let pc, context;
 /* Le da una dirección al PC. No tiene puerta de enlace, así que él mismo no sabe cuál es: tiene que
-   bastar con la que le contestó al celular. El nombre lo entiende solo un celular que sepa buscarlo. */
-function address(ip, named) {
-  run(`ip -n ${PC} addr flush dev eth0`, `ip -n ${PC} addr add ${ip}/24 dev eth0`, `ip -n ${PHONE} neigh flush all`);
-  fs.writeFileSync(HOSTS, named ? `${ip} ${NAME}\n` : '');
+   bastar con la que le contestó al celular. */
+function address(ip) {
+  run(`ip -n ${PC} addr flush dev eth0`, `ip -n ${PC} addr add ${ip}/24 dev eth0`, `ip -n ${PC} route add 224.0.0.0/4 dev eth0`,
+    `ip -n ${PHONE} neigh flush all`);
 }
 async function start() {
   let log = '';
-  pc = spawn('ip', ['netns', 'exec', PC, process.env.PYTHON || 'python3', path.join(__dirname, '../app/server.py'), '--simulate', '--worker'],
+  pc = spawn('ip', ['netns', 'exec', PC, PYTHON, path.join(__dirname, '../app/server.py'), '--simulate', '--worker'],
     { env: { ...process.env, CONTROL_REMOTO_DATA: data, PYTHONUNBUFFERED: '1', PYTHONUTF8: '1' } });
   pc.stderr.on('data', (d) => { log += d; });
   while (!log.includes('Listo')) { assert(pc.exitCode === null, log); await wait(20); }
@@ -76,16 +78,20 @@ const tests = {
     const page = await open(code()); await page.waitForSelector('#lost:not([hidden])', { timeout: 12000 });
     await start(); return `${await page.connected(7000, Date.now())} ms después de abrirse`;
   },
-  async 'un celular que entiende el nombre del PC no depende de su dirección'() {
-    await stop(); address('192.168.1.10', true); await start();
-    const page = await open(code()); await page.waitForURL(`http://${NAME}:8765/#k=*`, { timeout: 5000 }); await page.connected(3000);
-    const shortcut = page.url();
-    await stop(); address('192.168.1.77', true); await start();
-    const moved = await (await open(shortcut)).connected(1500);
-    await context.close(); context = null; fs.rmSync(profile, { recursive: true });  // borró todo lo guardado
-    const empty = await (await open(shortcut)).connected(2500);
-    await stop(); address('192.168.1.78'); await start();
-    return `${moved} ms; con el celular limpio, ${empty} ms; si el nombre falla, ${await (await open(shortcut)).connected(6000)} ms`;
+  async 'un Android se queda con el nombre del PC, y ya no depende de su dirección'() {
+    const android = spawn(PYTHON, [path.join(__dirname, 'android_falso.py')]);
+    await new Promise((r) => android.stdout.once('data', r));
+    try {
+      await stop(); address('192.168.1.10'); await start();
+      const page = await open(code()); await page.waitForURL(`http://${NAME}:8765/#k=*`, { timeout: 5000 }); await page.connected(3000);
+      const shortcut = page.url();
+      await stop(); address('192.168.1.77'); await start();
+      const moved = await (await open(shortcut)).connected(1500);
+      await context.close(); context = null; fs.rmSync(profile, { recursive: true });  // borró todo lo guardado
+      const empty = await (await open(shortcut)).connected(2500);
+      await stop(); address('192.168.1.78'); await start(); android.kill('SIGUSR1');
+      return `${moved} ms; con el celular limpio, ${empty} ms; si el nombre falla, ${await (await open(shortcut)).connected(6000)} ms`;
+    } finally { android.kill('SIGKILL'); }
   },
 };
 

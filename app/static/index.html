@@ -456,7 +456,7 @@ function connect() {
     if (receive[m.t]) receive[m.t](m);
   };
   const late = (ms, f) => setTimeout(() => { if (socket === ws && !ready && $('#login').hidden) f(); }, ms);
-  late(isIP(location.hostname) ? 600 : 1500, search);  // contesta en milésimas: si no, quizá está en otra dirección
+  late(600, search);  // contesta en milésimas: si no, quizá está en otra dirección
   late(3000, () => broken(socket));
   show();
 }
@@ -550,15 +550,15 @@ function move(host) {
   location.replace(`http://${host}:${port()}/#k=${key}${note}`);
 }
 
-/* El número del PC cambia cuando el router quiere; su nombre, nunca. Si este celular lo
-   entiende (iPhone, y Android desde el 12), mejor que eso quede en favoritos. Si la persona
-   ya empezó a usar el control, no se la interrumpe: será la próxima vez. */
+/* El número del PC cambia cuando el router quiere; su nombre, nunca. Si este celular lo encuentra
+   rápido por su nombre (iPhone, y Android desde el 12), mejor que eso quede en favoritos. Si la
+   persona ya empezó a usar el control, no se la interrumpe: será la próxima vez. */
 let busy = false;
 addEventListener('pointerdown', () => { busy = true; }, { capture: true, once: true });
 async function useName(pc) {
   if (named || !isIP(location.hostname)) return;
   named = true;
-  if (await probe(fixed(pc), 4000) && !busy) move(fixed(pc));
+  if (await probe(fixed(pc), 1200) && !busy) move(fixed(pc));
 }
 
 /* Si el PC no contesta, lo busca hasta encontrarlo, mientras se esté mirando esta página. */

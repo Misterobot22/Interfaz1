@@ -18,6 +18,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 logging.disable(logging.CRITICAL)
 
+import mdns  # noqa: E402
 import server  # noqa: E402
 import simulated  # noqa: E402
 import ws  # noqa: E402
@@ -287,6 +288,44 @@ class ServidorTest(unittest.TestCase):
         self.assertEqual((again["key"], again["pin"], again["tv"]), (self.config["key"], self.config["pin"], {"host": "1.2.3.4"}))
         self.config.path.write_text("{roto", encoding="utf-8")
         self.assertTrue(Config(folder)["key"])
+
+
+class NombreTest(unittest.TestCase):
+    """Un Android pregunta «¿dónde está mipc.local?»"""
+
+    @staticmethod
+    def ask(name="MiPC", kind=1, flags=0, count=1, extra=b""):
+        labels = b"".join(bytes([len(part)]) + part.encode() for part in (name, "local"))
+        return struct.pack(">6H", 77, flags, count, 0, 0, 0) + labels + struct.pack(">BHH", 0, kind, 1) + extra
+
+    def test_le_dice_donde_esta(self):
+        query = self.ask()
+        reply = mdns.answer(query, b"mipc.local", "192.168.1.10")
+        self.assertEqual(struct.unpack(">6H", reply[:12]), (77, 0x8400, 1, 1, 0, 0))
+        self.assertEqual(reply[12:len(query)], query[12:])  # repite la pregunta, como pide la norma
+        self.assertEqual(reply[len(query):], struct.pack(">3HIH", 0xC00C, 1, 1, 10, 4) + bytes([192, 168, 1, 10]))
+
+    def test_no_lo_deja_esperando_la_direccion_ipv6(self):
+        for query in (self.ask(kind=28), self.ask(kind=65)):
+            self.assertEqual(mdns.answer(query, b"mipc.local", None),
+                             struct.pack(">6H", 77, 0x8400, 1, 0, 0, 0) + query[12:])
+
+    def test_no_contesta_lo_que_no_le_preguntan(self):
+        for query in (self.ask("otro"), self.ask("mipc2"), self.ask(flags=0x8400), self.ask(count=2), self.ask()[:-3],
+                      self.ask()[:20], b"", b"\0" * 12, self.ask()[:12] + b"\xff" * 30):
+            self.assertIsNone(mdns.answer(query, b"mipc.local", "192.168.1.10"), query)
+
+    def test_sirve_con_cualquier_nombre_de_pc(self):
+        for name, wanted in (("Ñandú", b"xn--and-6ma2c.local"), ("x" * 80, None), ("", None)):
+            self.assertEqual(mdns.Responder(name, lambda: [], server.is_local).wanted, wanted)
+
+    def test_contesta_solo_a_quien_pregunta_directo_y_desde_la_casa(self):
+        responder = mdns.Responder("MiPC", lambda: [], server.is_local)
+        for who, replies in ((("192.168.1.23", 40000), 1), (("192.168.1.23", 5353), 0), (("200.1.2.3", 40000), 0)):
+            sock = mock.Mock(family=socket.AF_INET, recvfrom=lambda _: (self.ask(), who))
+            with mock.patch.object(mdns, "towards", lambda host: "192.168.1.10"):
+                responder._attend(sock)
+            self.assertEqual(sock.sendto.call_count, replies, who)
 
 
 if __name__ == "__main__":

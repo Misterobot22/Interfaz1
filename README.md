@@ -76,6 +76,7 @@ que funcione con batería).
 | `app/server.py` | Atiende al celular por una conexión permanente (WebSocket) y se vuelve a levantar si se cae |
 | `app/pc.py`, `app/windows.py` | Mouse, teclado, volumen y energía, hablando directo con Windows |
 | `app/media.py` | Pausa y adelanta en el reproductor mismo, sin importar qué ventana esté adelante |
+| `app/mdns.py` | El celular encuentra al PC por su nombre, aunque el router le cambie la dirección |
 | `app/tv.py` | Tele LG |
 | `app/static/index.html` | La página del celular |
 

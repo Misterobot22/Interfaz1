@@ -74,14 +74,15 @@ function Buscar-Bloqueos($carpeta) {
 }
 
 function Falta-Cortafuegos($carpeta) {
-    @(Get-NetFirewallRule -Name "$Regla*" -ErrorAction SilentlyContinue).Count -lt 2 -or [bool](Buscar-Bloqueos $carpeta)
+    @(Get-NetFirewallRule -Name "$Regla*" -ErrorAction SilentlyContinue).Count -lt 3 -or [bool](Buscar-Bloqueos $carpeta)
 }
 
 function Abrir-Cortafuegos($carpeta) {
     Cerrar-Cortafuegos
-    foreach ($protocolo in 'TCP', 'UDP') {  # TCP para el celular, UDP para buscar la tele
-        New-NetFirewallRule -Name "$Regla-$protocolo" -DisplayName $Nombre -Direction Inbound -Action Allow -Protocol $protocolo `
-            -LocalPort $Puerto -RemoteAddress LocalSubnet -Profile Any -Description 'Solo desde la red de la casa.' | Out-Null
+    # Para el celular, para buscar la tele, y para que el celular encuentre al PC por su nombre
+    foreach ($r in @('TCP', 'TCP', $Puerto), @('UDP', 'UDP', $Puerto), @('Nombre', 'UDP', 5353)) {
+        New-NetFirewallRule -Name "$Regla-$($r[0])" -DisplayName $Nombre -Direction Inbound -Action Allow -Protocol $r[1] `
+            -LocalPort $r[2] -RemoteAddress LocalSubnet -Profile Any -Description 'Solo desde la red de la casa.' | Out-Null
     }
     $bloqueos = @(Buscar-Bloqueos $carpeta)
     Get-NetFirewallRule -Direction Inbound -Action Block -ErrorAction SilentlyContinue |
