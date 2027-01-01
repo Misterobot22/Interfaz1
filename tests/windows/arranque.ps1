@@ -1,107 +1,109 @@
-﻿# Experimento: cuánto demora cada forma de abrirse sola en un inicio de sesión de verdad.
+﻿# Prueba que el control se abra solo, y pronto, al iniciar sesión (lo corre .github/workflows/pruebas.yml).
+# Inicia sesión de verdad: crea una cuenta común y entra por escritorio remoto a este mismo equipo.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $ProgressPreference = 'SilentlyContinue'
-$clave = 'Prueba-' + [guid]::NewGuid().ToString('N').Substring(0, 12) + '!'
-$quien = 'persona'
-$dir = 'C:\arranque'
-function Anotar($t) { Write-Host ("{0:HH:mm:ss} {1}" -f (Get-Date), $t) }
+$Quien = 'María Ñandú'
+$Cuenta = "$env:COMPUTERNAME\$Quien"
+$Clave = 'Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 16)
+$Destino = "C:\Users\$Quien\ControlRemoto"
+$Tarea = "Control remoto ($Quien)"
+$Imagen = 'mcr.microsoft.com/windows/nanoserver:ltsc2025'
+$script:fallas = 0
 
-New-Item -ItemType Directory -Force $dir | Out-Null
-icacls $dir /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
-New-LocalUser $quien -Password (ConvertTo-SecureString $clave -AsPlainText -Force) -PasswordNeverExpires | Out-Null
-Add-LocalGroupMember -SID S-1-5-32-545 -Member $quien -ErrorAction SilentlyContinue
-Add-LocalGroupMember -SID S-1-5-32-555 -Member $quien
+function Anotar($texto) { Write-Host ('{0:HH:mm:ss} {1}' -f (Get-Date), $texto) }
+function Revisar($que, $bien, $detalle = '') {
+    if (-not $bien) { $script:fallas++ }
+    Anotar ('{0} {1}{2}' -f $(if ($bien) { 'OK   ' } else { 'FALLA' }), $que, $(if ("$detalle") { " ($detalle)" }))
+}
+function Responde {
+    try { (Invoke-WebRequest http://127.0.0.1:8765/ping -UseBasicParsing -TimeoutSec 2).Content -match 'control-remoto' } catch { $false }
+}
+function Copias { @(Get-CimInstance Win32_Process -Filter "Name LIKE 'py%'" | Where-Object { $_.CommandLine -like "*$Destino\app\server.py*" }) }
+function Sesion { Get-Process -IncludeUserName | Where-Object UserName -eq $Cuenta | Select-Object -First 1 -ExpandProperty SessionId }
+function Entrar {
+    & "$PSScriptRoot\como_usuario.ps1" 'start mstsc /v:127.0.0.2 /w:1024 /h:700' | Out-Null
+    foreach ($i in 1..120) { if (Sesion) { break }; Start-Sleep -Milliseconds 500 }
+    if (-not (Sesion)) { throw 'No se pudo iniciar sesión' }
+    Get-CimInstance Win32_LogonSession | Where-Object LogonType -in 2, 10 | Sort-Object StartTime | Select-Object -Last 1 -ExpandProperty StartTime
+}
+function Salir {
+    if ($id = Sesion) { logoff $id }
+    foreach ($i in 1..60) { if (-not (Sesion)) { break }; Start-Sleep -Milliseconds 500 }
+    Stop-Process -Name mstsc -Force -ErrorAction SilentlyContinue
+}
+function Demora($desde, $limite) {  # segundos desde que inició sesión hasta que el control atiende
+    while (((Get-Date) - $desde).TotalSeconds -lt $limite) { if (Responde) { return [math]::Round(((Get-Date) - $desde).TotalSeconds, 1) }; Start-Sleep -Milliseconds 200 }
+    return 999
+}
+
+# --- Una cuenta común, y escritorio remoto sin preguntas ------------------------------------------------
+New-LocalUser $Quien -Password (ConvertTo-SecureString $Clave -AsPlainText -Force) -PasswordNeverExpires | Out-Null
+foreach ($grupo in 'S-1-5-32-545', 'S-1-5-32-555') { Add-LocalGroupMember -SID $grupo -Member $Quien -ErrorAction SilentlyContinue }
+foreach ($carpeta in $env:RUNNER_TEMP, $PWD) { icacls $carpeta /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null }
 $ts = 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server'
 Set-ItemProperty $ts fDenyTSConnections 0
 Set-ItemProperty "$ts\WinStations\RDP-Tcp" UserAuthentication 0
 Set-ItemProperty "$ts\WinStations\RDP-Tcp" SecurityLayer 1
 Start-Service TermService
-New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' -Force | Out-Null
-Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1
+$oobe = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
+New-Item $oobe -Force | Out-Null
+Set-ItemProperty $oobe DisablePrivacyExperience 1
 New-Item 'HKCU:\Software\Microsoft\Terminal Server Client' -Force | Out-Null
 Set-ItemProperty 'HKCU:\Software\Microsoft\Terminal Server Client' AuthenticationLevelOverride 0
-cmdkey /generic:TERMSRV/127.0.0.2 /user:"$env:COMPUTERNAME\$quien" /pass:$clave | Out-Null
+Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block  # como en un PC de casa
+cmdkey /generic:TERMSRV/127.0.0.2 "/user:$Cuenta" "/pass:$Clave" | Out-Null
 
-function Sesion { (quser 2>$null) -match "^\s*>?$quien\s" | Select-Object -First 1 }
-function Entrar {
-    & "$PSScriptRoot\como_usuario.ps1" -Orden 'start mstsc /v:127.0.0.2 /w:1024 /h:700' | Out-Null
-    foreach ($i in 1..60) { if (Sesion) { return $true }; Start-Sleep 1 }
-    return $false
-}
-function Salir {
-    $s = Sesion
-    if ($s) { $id = ([regex]'\s(\d+)\s+(Active|Disc)').Match($s).Groups[1].Value; logoff $id; foreach ($i in 1..40) { if (-not (Sesion)) { break }; Start-Sleep 1 } }
-    Stop-Process -Name mstsc -Force -ErrorAction SilentlyContinue
-}
-function Foto($nombre) {
-    & "$PSScriptRoot\como_usuario.ps1" -Orden "powershell -NoProfile -Command `"Add-Type -AssemblyName System.Windows.Forms, System.Drawing; `$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; `$i = New-Object Drawing.Bitmap `$b.Width, `$b.Height; [Drawing.Graphics]::FromImage(`$i).CopyFromScreen(0, 0, 0, 0, `$i.Size); `$i.Save('$dir\$nombre.png')`"" | Out-Null
-}
-
-Anotar "Windows $([Environment]::OSVersion.Version); entro por primera vez"
-if (-not (Entrar)) { Foto 'no-entro'; Anotar 'NO ENTRÓ'; quser; exit 1 }
-Anotar (Sesion)
-foreach ($i in 1..90) { if (Get-Process explorer -IncludeUserName -ErrorAction SilentlyContinue | Where-Object UserName -like "*\$quien") { break }; Start-Sleep 1 }
-Anotar 'explorador abierto'
-Start-Sleep 20
-Foto 'adentro'
+# --- Instalar. El permiso lo da otra cuenta, la de administrador -------------------------------------------
+Entrar | Out-Null
+foreach ($i in 1..60) { if (Get-Process explorer -IncludeUserName | Where-Object UserName -eq $Cuenta) { break }; Start-Sleep 1 }
+$python = (python -c 'import sys; print(sys.executable)')
+& app\instalar.ps1 -Paso dar-permisos -Persona $Cuenta -Destino $Destino -CarpetaPython (Split-Path $python) -SinVentana $python.Replace('python.exe', 'pythonw.exe')
+$salida = & "$PSScriptRoot\como_usuario.ps1" 'call INSTALAR.bat' -Cuenta $Cuenta
+$codigo = $LASTEXITCODE
+Revisar 'una cuenta común instala, y no le pide de nuevo el permiso' ($codigo -eq 0 -and "$salida" -match 'Listo' -and "$salida" -notmatch 'preguntar|Sin ese') "código $codigo"
+if ($script:fallas) { Anotar ($salida -join "`n") }
+Revisar 'queda funcionando' (Responde)
 Salir
-Anotar "salió: $(-not (Sesion))"
+Revisar 'al cerrar la sesión se cierra' (-not (Responde) -and -not (Copias))
 
-# Cuatro formas de abrirse sola. Cada una anota a qué hora la abrieron.
-$inicio = "C:\Users\$quien\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup"
-Anotar "carpeta Inicio: $(Test-Path $inicio)"
-foreach ($n in 'carpeta', 'run', 'tarea') { Set-Content "$dir\$n.cmd" "@powershell -NoProfile -Command `"[DateTime]::UtcNow.ToString('o')`" >> $dir\$n.txt" }
-$a = (New-Object -ComObject WScript.Shell).CreateShortcut("$inicio\prueba.lnk"); $a.TargetPath = "$dir\carpeta.cmd"; $a.Save()
-reg load HKU\persona "C:\Users\$quien\NTUSER.DAT" | Out-Null
-reg add 'HKU\persona\Software\Microsoft\Windows\CurrentVersion\Run' /v prueba /d "$dir\run.cmd" /f | Out-Null
-[gc]::Collect(); reg unload HKU\persona | Out-Null
-$yo = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$quien" -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask prueba-tarea -Principal $yo -Trigger (New-ScheduledTaskTrigger -AtLogOn -User "$env:COMPUTERNAME\$quien") `
-    -Action (New-ScheduledTaskAction "$dir\tarea.cmd") -Settings (New-ScheduledTaskSettingsSet -Priority 4 -AllowStartIfOnBatteries) | Out-Null
+# --- Prender el PC ----------------------------------------------------------------------------------------
+# Recién prendido, Windows está ocupado, y retrasa lo que está en la carpeta Inicio
+$carga = 1..([Environment]::ProcessorCount) | ForEach-Object { Start-Process python -ArgumentList '-c "while 1: pass"' -WindowStyle Hidden -PassThru }
+$desde = Entrar
+$demora = Demora $desde 120
+Revisar 'al iniciar sesión se abre solo, aunque el PC esté ocupado' ($demora -lt 20) "$demora s"
+Start-Sleep 5
+$carga | Stop-Process -Force
+Start-Sleep 25  # ahora Windows abre lo de la carpeta Inicio, y el control se encuentra con que ya estaba abierto
+$copias = Copias
+Revisar 'queda un solo vigilante y un solo servidor' ($copias.Count -eq 2 -and (Responde)) "$($copias.Count)"
+Salir
 
+Disable-ScheduledTask $Tarea | Out-Null
+$demora = Demora (Entrar) 120
+Revisar 'si la tarea falla, se abre igual desde la carpeta Inicio' ($demora -lt 60) "$demora s"
 
-# --- ¿Contesta Windows por su nombre a como pregunta un Android? -----------------------------------
-Set-Content "$dir\nombre.py" @"
-import socket, struct, subprocess, sys
-name = socket.gethostname()
-ips = [i[4][0] for i in socket.getaddrinfo(name, None, socket.AF_INET)]
-q = b''.join(bytes([len(p)]) + p.encode() for p in (name.lower(), 'local')) + b'\0'
-for ip in ips:
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind((ip, 0)); s.settimeout(3)
-    s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(ip))
-    s.sendto(struct.pack('>6H', 0x1234, 0, 1, 0, 0, 0) + q + struct.pack('>2H', 1, 1), ('224.0.0.251', 5353))
-    try:
-        data, who = s.recvfrom(2000)
-        n = struct.unpack('>6H', data[:12]); found = []
-        for i in range(12, len(data) - 14):
-            if data[i:i + 4] in (b'\0\1\0\1', b'\0\1\x80\1') and data[i + 8:i + 10] == b'\0\4': found.append(socket.inet_ntoa(data[i + 10:i + 14]))
-        print('por', ip, 'contesta', who, 'id', hex(n[0]), 'respuestas', n[3], found)
-    except OSError as e: print('por', ip, 'NO CONTESTA', e)
-"@
-python "$dir\nombre.py" | ForEach-Object { Anotar "nombre: $_" }
-Get-NetFirewallRule -DisplayName 'mDNS*' -ErrorAction SilentlyContinue | ForEach-Object { Anotar "regla: $($_.DisplayName) | $($_.Direction) | perfil $($_.Profile) | $($_.Enabled) | $($_.Action)" }
-$imagen = if ([Environment]::OSVersion.Version.Build -gt 26000) { 'ltsc2025' } else { 'ltsc2022' }
+# --- El nombre del PC ------------------------------------------------------------------------------------------
+# Otro equipo de la red (un contenedor) lo pregunta como un Android: una sola pregunta al aire, sin puerto fijo
+Set-Content "$env:RUNNER_TEMP\nombre.py" @'
+import socket, struct, sys
+name = sys.argv[1].lower().encode()
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(3)
+question = struct.pack(">6H", 7, 0, 1, 0, 0, 0) + bytes([len(name)]) + name + b"\5local\0" + struct.pack(">2H", 1, 1)
+for attempt in range(3):
+    s.sendto(question, ("224.0.0.251", 5353))
+    try: data, who = s.recvfrom(2000)
+    except OSError: continue
+    found = [socket.inet_ntoa(data[i + 10:i + 14]) for i in range(12, len(data) - 13) if data[i:i + 2] == b"\0\1" and data[i + 2] & 0x7F == 0 and data[i + 3] == 1 and data[i + 8:i + 10] == b"\0\4"]
+    print("contesta", who[0], "con", *found); break
+else: print("no contesta")
+'@
 $ErrorActionPreference = 'Continue'
-foreach ($i in 1..15) { Start-Service docker -ErrorAction SilentlyContinue; docker pull -q "mcr.microsoft.com/windows/nanoserver:$imagen" 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 2 }
-Anotar "desde un contenedor: $((docker run --rm "mcr.microsoft.com/windows/nanoserver:$imagen" cmd /c "ping -4 -n 1 $env:COMPUTERNAME.local" 2>&1) -join ' ')"
-$ErrorActionPreference = 'Stop'
-
-# --- ¿Cuánto demora con el PC ocupado, como recién prendido? -----------------------------------------
-foreach ($vuelta in 'desocupado', 'ocupado', 'ocupado otra vez') {
-    Remove-Item "$dir\*.txt" -ErrorAction SilentlyContinue
-    $carga = @()
-    if ($vuelta -ne 'desocupado') { $carga = 1..([Environment]::ProcessorCount) | ForEach-Object { Start-Process python -ArgumentList '-c "while 1: pass"' -WindowStyle Hidden -PassThru } }
-    if (-not (Entrar)) { Foto "no-entro"; Anotar 'no entró'; break }
-    foreach ($i in 1..240) { if ((Test-Path "$dir\carpeta.txt") -and (Test-Path "$dir\run.txt") -and (Test-Path "$dir\tarea.txt")) { break }; Start-Sleep 1 }
-    Start-Sleep 1
-    $sesion = Get-CimInstance Win32_LogonSession | Where-Object LogonType -in 2, 10 | Sort-Object StartTime | Select-Object -Last 1
-    $t0 = $sesion.StartTime.ToUniversalTime()
-    foreach ($n in 'tarea', 'run', 'carpeta') {
-        $f = "$dir\$n.txt"
-        $s = if (Test-Path $f) { '{0:0.0} s' -f ([DateTime]::Parse((Get-Content $f | Select-Object -First 1), $null, 'RoundtripKind') - $t0).TotalSeconds } else { 'NO SE ABRIÓ en 4 minutos' }
-        Anotar "$vuelta, $n : $s después de iniciar sesión"
-    }
-    $carga | Stop-Process -Force
-    Salir
-}
+foreach ($i in 1..40) { Start-Service docker -ErrorAction SilentlyContinue; docker pull -q $Imagen 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 2 }
+$ip = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'vEthernet (nat)').IPAddress
+$r = docker run --rm -v "$(Split-Path $python):C:\py" -v "${env:RUNNER_TEMP}:C:\prueba" $Imagen C:\py\python.exe C:\prueba\nombre.py $env:COMPUTERNAME 2>&1
+Revisar 'el PC contesta por su nombre a otro equipo' ("$r" -match "con .*$([regex]::Escape($ip))") "$r"
+Salir
+Anotar "$script:fallas fallas"
+exit [int][bool]$script:fallas

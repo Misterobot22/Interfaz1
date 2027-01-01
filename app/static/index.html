@@ -356,11 +356,11 @@
 
 <div class="cover" id="lost" hidden>
   <div class="spin"></div>
-  <h1>No encuentro tu PC</h1>
-  <p class="dim" id="lostText">Lo sigo buscando. Revisa que:</p>
+  <h1>Buscando tu PC…</h1>
+  <p class="dim">Apenas aparezca, me conecto solo. Si lo acabas de prender, dale un momento. Si no, revisa que:</p>
   <ul class="dim">
+    <li>El PC esté <b>encendido</b> y con tu sesión abierta. Si se durmió, toca su teclado o mouse.</li>
     <li>El celular esté en la <b>WiFi de la casa</b>, no con datos móviles ni en la red de invitados.</li>
-    <li>El PC esté <b>encendido</b>. Si se durmió, toca su teclado o mouse.</li>
     <li>En el PC esté funcionando el control: doble clic en el ícono <b>Control remoto</b>.</li>
   </ul>
   <button class="flat" id="lostHide">Volver a los botones</button>
@@ -375,6 +375,7 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* modo privado */ } },
 };
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const random = (bytes) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /* ---- SHA-256 (el navegador solo trae el suyo en páginas https) ---- */
@@ -421,11 +422,17 @@ function proof(key, ...parts) {  // HMAC-SHA256
 }
 
 /* ---- Conexión con el PC: se arma sola y se rearma sola ---- */
-const page = random(8);
-let key = (location.hash.match(/k=([\w-]+)/) || [])[1] || store.get('key');
-let ws, nonce, mine, ready = false, tries = 0, retry, seen = 0, pinged = 0, brokenAt = 0, searching = false, number = 0;
+const page = random(8), hash = location.hash;
+const isIP = (host) => /^\d+(\.\d+){3}$/.test(host);
+const home = () => JSON.parse(store.get('pc') || '{}');  // lo que se sabe del PC: { ips, port, name }
+const learn = (news) => store.set('pc', JSON.stringify({ ...home(), ...news }));
+// Abierta desde la pantalla de inicio como una app, sin barra de direcciones
+const alone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+let key = (hash.match(/k=([\w-]+)/) || [])[1] || store.get('key');
+let server = location.host;  // dónde está atendiendo el PC
+let ws, nonce, mine, ready = false, tries = 0, retry, seen = 0, pinged = 0, lostAt = 0, number = 0;
 // «&ip» en la dirección: por el nombre del PC no se pudo conectar, así que no insiste
-let named = !/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.standalone || location.hash.includes('&ip');
+let named = alone || hash.includes('&ip');
 const waiting = new Map();  // órdenes que el PC todavía no confirma
 const time = () => performance.now();
 
@@ -440,15 +447,17 @@ const raw = (message) => { if (ws.readyState === 1) ws.send(JSON.stringify(messa
 function connect() {
   clearTimeout(retry);
   if (ws) drop(ws);
-  ready = false; nonce = mine = null;
-  const socket = ws = new WebSocket(`ws://${location.host}/ws`);
+  ready = false; nonce = mine = null; lostAt = lostAt || time();
+  const socket = ws = new WebSocket(`ws://${server}/ws`);
   socket.onclose = () => broken(socket);
   socket.onmessage = (e) => {
     const m = JSON.parse(e.data);
     seen = time();
     if (receive[m.t]) receive[m.t](m);
   };
-  setTimeout(() => { if (socket === ws && !nonce) broken(socket); }, 3000);
+  const late = (ms, f) => setTimeout(() => { if (socket === ws && !ready && $('#login').hidden) f(); }, ms);
+  late(isIP(location.hostname) ? 600 : 1500, search);  // contesta en milésimas: si no, quizá está en otra dirección
+  late(3000, () => broken(socket));
   show();
 }
 
@@ -457,28 +466,29 @@ function drop(socket) { socket.onmessage = socket.onclose = null; socket.close()
 function broken(socket) {
   if (socket !== ws) return;
   drop(socket);
-  ready = false; brokenAt = brokenAt || time();
+  ready = false; lostAt = lostAt || time();
   clearTimeout(retry);
-  retry = setTimeout(connect, Math.min(250 * 2 ** tries++, 3000));
-  if (tries >= 3 && key) search();
+  retry = setTimeout(connect, Math.min(250 * 2 ** tries++, 1500));
+  if (tries > 1) search();
   show();
 }
 
 const receive = {
   hello(m) {
+    if (m.ui !== UI && server !== location.host) return move(server.split(':')[0]);
     if (m.ui !== UI && store.get('ui') !== m.ui) {  // hay una versión nueva de esta página
       store.set('ui', m.ui);
       return location.reload();
     }
-    nonce = m.nonce; $('#pcName').textContent = m.name;
+    nonce = m.nonce; lostAt = 0; $('#pcName').textContent = m.name;
     if (key) authenticate(); else login();
   },
   key(m) { remember(m.key); authenticate(); },
   denied(m) { if (m.forget) remember(null); login(m.error); },
   ok(m) {
     if (m.mac !== proof(key, 'pc', nonce, mine)) return ws.close();  // no es tu PC
-    store.set('pc', JSON.stringify({ ips: m.ips, port: m.port, name: $('#pcName').textContent }));
-    ready = true; tries = 0; brokenAt = 0; pads.forEach((p) => p.reset());
+    learn({ ips: m.ips, port: m.port, name: $('#pcName').textContent });
+    ready = true; tries = 0; lostAt = 0; pads.forEach((p) => p.reset());
     $('#login').hidden = $('#lost').hidden = true;
     for (const w of waiting.values()) { w.sent = time(); raw(w.message); }
     if (current === 'tv') act('tv', { action: 'open' });
@@ -517,7 +527,7 @@ setInterval(() => {
 
 function wake() {  // al volver a mirar el celular
   if (document.hidden) return;
-  tries = 0;
+  tries = 0; lostAt = 0;
   if (!ready || time() - seen > 2000) connect();
   else { pinged = time(); raw({ t: 'ping' }); }
 }
@@ -525,52 +535,68 @@ document.addEventListener('visibilitychange', wake);
 addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
 addEventListener('online', wake);
 
-/* ¿En esa dirección está este PC (y no otro)? Devuelve sus IP, o null. */
-const home = () => JSON.parse(store.get('pc') || '{}');
+/* ¿En esa dirección está este PC (y no otro)? Devuelve sus IP, partiendo por la que contestó, o null. */
 const port = () => home().port || location.port || 80;
-async function probe(host) {
-  const n = random(8), abort = new AbortController(), timer = setTimeout(() => abort.abort(), 1800);
+async function probe(host, ms = 1800) {
+  const n = random(8), abort = new AbortController(), timer = setTimeout(() => abort.abort(), ms);
   try {
     const reply = await (await fetch(`http://${host}:${port()}/ping?n=${n}`, { signal: abort.signal, cache: 'no-store' })).json();
     return reply.mac === proof(key, 'ping', n) ? reply.ips : null;
   } catch (e) { return null; } finally { clearTimeout(timer); }
 }
-const isIP = (host) => /^\d+(\.\d+){3}$/.test(host);
-const move = (host) => location.replace(`http://${host}:${port()}/#k=${key}${isIP(location.hostname) ? '' : '&ip'}`);
+const fixed = (name) => name.toLowerCase() + '.local';
+function move(host) {
+  const note = !isIP(location.hostname) ? '&ip' : isIP(host) ? '' : '&de=' + location.hostname;
+  location.replace(`http://${host}:${port()}/#k=${key}${note}`);
+}
 
-/* El iPhone entiende el nombre del PC, que no cambia nunca: mejor que eso quede en favoritos. */
+/* El número del PC cambia cuando el router quiere; su nombre, nunca. Si este celular lo
+   entiende (iPhone, y Android desde el 12), mejor que eso quede en favoritos. Si la persona
+   ya empezó a usar el control, no se la interrumpe: será la próxima vez. */
+let busy = false;
+addEventListener('pointerdown', () => { busy = true; }, { capture: true, once: true });
 async function useName(pc) {
   if (named || !isIP(location.hostname)) return;
   named = true;
-  const name = pc.toLowerCase() + '.local';
-  if (await probe(name)) move(name);
+  if (await probe(fixed(pc), 4000) && !busy) move(fixed(pc));
 }
 
-/* Si el PC cambió de dirección, lo busca en la WiFi y se pasa a la nueva. */
+/* Si el PC no contesta, lo busca hasta encontrarlo, mientras se esté mirando esta página. */
+let searching = false;
 async function search() {
-  if (searching || document.hidden) return;
+  if (searching || !key) return;
   searching = true;
-  const pc = home();
-  const first = async (hosts) => {
-    const todo = [...hosts];
-    let found = null;
-    const worker = async () => {
-      while (todo.length && !found && !ready) {
-        const host = todo.shift(), ips = await probe(host);
-        if (ips) found = found || (ips.includes(host) ? host : ips[0]);
-      }
-    };
-    await Promise.all(Array.from({ length: 48 }, worker));
-    return found;
-  };
-  const known = new Set([location.hostname, ...(pc.ips || [])]);
-  const nets = new Set([...known].filter(isIP).map((h) => h.replace(/\d+$/, '')));
-  const near = [...known, ...(pc.name ? [pc.name.toLowerCase() + '.local'] : [])];
-  const host = await first(near) || await first([...nets].flatMap((net) => Array.from({ length: 254 }, (_, i) => net + (i + 1))));
-  if (host && !ready) {
-    if (host === location.hostname) connect(); else move(host);
+  while (!ready && !document.hidden) {
+    const found = await look();
+    if (found && !ready) { arrive(found); break; }
+    await pause(time() - lostAt < 60000 ? 700 : 8000);
   }
-  setTimeout(() => { searching = false; }, 8000);
+  searching = false;
+}
+
+/* Una vuelta: primero donde se lo vio, y luego el resto de la red, partiendo por los números
+   más parecidos. De a poco, porque el navegador no abre más de 256 conexiones a la vez. */
+function look() {
+  const { ips = [], name } = home(), known = [...new Set([...ips, location.hostname, ...(name ? [fixed(name)] : [])])];
+  const around = known.filter(isIP).flatMap((ip) => {
+    const [, net, own] = ip.match(/^(.*\.)(\d+)$/);
+    return Array.from({ length: 254 }, (_, i) => i + 1).sort((a, b) => Math.abs(a - own) - Math.abs(b - own)).map((n) => net + n);
+  });
+  const hosts = [...new Set([...known, ...around])];
+  let left = hosts.length, over = false;
+  return new Promise((done) => hosts.forEach(async (host, i) => {
+    if (i >= known.length) await pause(400 + (i - known.length) * 8);
+    const ips = !over && !ready && await probe(host);
+    if (ips) { over = true; done(isIP(host) ? host : ips[0]); } else if (!--left) done(null);
+  }));
+}
+
+function arrive(ip) {
+  learn({ ips: [ip] });  // la próxima vez, directo
+  const there = `${ip}:${port()}`;
+  if (there === server) { if (ws.readyState > 1) connect(); }
+  else if (alone) { server = there; connect(); }  // como app no puede cambiar de dirección
+  else move(ip);
 }
 
 /* ---- Pantalla ---- */
@@ -589,9 +615,9 @@ function login(error) {
 }
 let hideLost = false;
 function show() {
-  const gone = brokenAt ? time() - brokenAt : 0, lost = !ready && gone > 7000;
+  const gone = lostAt ? time() - lostAt : 0, lost = gone > 8000;
   document.body.classList.toggle('on', ready); document.body.classList.toggle('lost', lost);
-  $('#status').textContent = ready ? '' : lost ? 'sin conexión' : gone > 1200 ? 'reconectando…' : '';
+  $('#status').textContent = lost ? 'sin conexión' : gone > 1000 ? 'buscando tu PC…' : '';
   if (ready) hideLost = false;
   $('#lost').hidden = !lost || hideLost || !$('#login').hidden;
 }
@@ -746,6 +772,9 @@ const pads = [
 ];
 
 showTV({ step: 'none' });
+const before = (hash.match(/de=([\d.]+)/) || [])[1];  // por si el nombre del PC deja de servir
+if (before && !home().ips) learn({ ips: [before], port: location.port });
+if (isIP(location.hostname) && home().ips && !home().ips.includes(location.hostname)) search();  // ya se sabe que se cambió
 connect();
 </script>
 </body>

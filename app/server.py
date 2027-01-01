@@ -79,8 +79,8 @@ class App:
         self.ui = hashlib.sha256(page).hexdigest()[:12]
         self.page = page.replace(b"__UI__", self.ui.encode())
 
-    def addresses(self, direct=False):
-        """IP de este PC en la casa, de la más probable a la menos.
+    def addresses(self, sure=None, direct=False):
+        """IP de este PC en la casa, de la más probable a la menos. `sure` es una que ya funcionó.
 
         Con `direct`, también las que no tienen salida: un cable que va del PC a la tele.
         """
@@ -92,7 +92,8 @@ class App:
                 main = "127.0.0.1"
         real = [ip for ip, text, gateway, _ in self.system.adapters()
                 if (gateway or direct) and is_local(ip) and not VIRTUAL.search(text)]
-        return sorted(real, key=lambda ip: ip != main) or [main]
+        found = sorted(real, key=lambda ip: ip != main) or [main]
+        return list(dict.fromkeys([sure, *found])) if sure else found
 
     def check_pin(self, pin):
         """None si es correcto; si no, qué decirle a la persona. Frena a quien intente adivinar."""
@@ -168,9 +169,10 @@ class App:
 class Phone:
     """Un celular conectado."""
 
-    def __init__(self, app, ws):
+    def __init__(self, app, ws, here):
         self.app = app
         self.ws = ws
+        self.here = here  # dirección de este PC por la que entró
         self.page = ""
 
     def send(self, **message):
@@ -207,7 +209,7 @@ class Phone:
                 key, theirs = app.config["key"], str(message["nonce"])
                 if hmac.compare_digest(str(message["mac"]).encode(), proof(key, "celular", nonce, theirs).encode()):
                     self.page = str(message["page"])[:40]
-                    self.send(t="ok", mac=proof(key, "pc", nonce, theirs), ips=app.addresses(),
+                    self.send(t="ok", mac=proof(key, "pc", nonce, theirs), ips=app.addresses(self.here),
                               port=app.config["port"])
                     return True
                 self.send(t="denied", error="Este celular ya no está vinculado. Escribe el PIN.", forget=True)
@@ -311,7 +313,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._phone()
         if url.path == "/ping":
             nonce = query.get("n", "")[:64]
-            return self._send(200, {"app": "control-remoto", "ips": app.addresses(),
+            return self._send(200, {"app": "control-remoto", "ips": app.addresses(self.connection.getsockname()[0]),
                                     "mac": proof(app.config["key"], "ping", nonce)}, Access_Control_Allow_Origin="*")
         if url.path in ("/icon.png", "/favicon.ico"):
             return self._send(200, (HERE / "static" / "icon.png").read_bytes(), "image/png", "max-age=86400")
@@ -341,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         self.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                           f"Sec-WebSocket-Accept: {accept_key(key)}\r\n\r\n").encode())
-        Phone(self.app, WebSocket(self.connection, client=False, max_message=65536)).run()
+        Phone(self.app, WebSocket(self.connection, client=False, max_message=65536), self.connection.getsockname()[0]).run()
 
 
 class Server(ThreadingHTTPServer):

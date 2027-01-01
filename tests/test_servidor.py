@@ -121,6 +121,13 @@ class ServidorTest(unittest.TestCase):
             self.assertEqual(self.app.addresses(), ["192.168.1.10"])  # la que usan los celulares
             self.assertEqual(self.app.tv.addresses(), ["192.168.1.10", "192.168.137.1"])
 
+    def test_el_celular_se_entera_de_la_direccion_que_le_funciono(self):
+        vpn = [("10.8.0.2", "Ethernet", True, False)]  # el PC cree que su dirección es otra
+        with mock.patch.object(simulated, "adapters", lambda: vpn):
+            self.assertEqual(json.loads(self.http_get("/ping")[1])["ips"], ["127.0.0.1", "10.8.0.2"])
+            phone = Celular(self.port).enter(self.config["key"])
+            self.assertEqual(phone.get("ok")["ips"], ["127.0.0.1", "10.8.0.2"])
+
     def test_el_panel_solo_se_ve_desde_este_pc(self):
         self.assertEqual(self.http_get("/pc/info")[0], 200)
         self.assertEqual(self.http_get("/pc/info", Host="pagina-mala.com")[0], 404)

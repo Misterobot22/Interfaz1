@@ -10,6 +10,7 @@ $Destino = "$env:USERPROFILE\ControlRemoto"
 $Inicio = Join-Path ([Environment]::GetFolderPath('Startup')) 'Control remoto.lnk'
 $Escritorio = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Control remoto.lnk'
 $Ficha = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ControlRemoto'
+$Tarea = "Control remoto ($env:USERNAME)"
 $Imagen = 'mcr.microsoft.com/windows/nanoserver:ltsc2025'
 $script:fallas = 0
 
@@ -105,6 +106,8 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
     Revisar 'ninguna ventana queda abierta' (-not ($copias | ForEach-Object { Get-Process -Id $_.ProcessId } | Where-Object { $_.MainWindowHandle -ne 0 }))
     $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($Inicio)
     Revisar 'se abrirá solo con Windows' ($lnk.TargetPath -like '*pythonw.exe' -and $lnk.Arguments -eq "`"$Destino\app\server.py`"") "$($lnk.TargetPath) $($lnk.Arguments)"
+    $t = Get-ScheduledTask $Tarea -ErrorAction SilentlyContinue
+    Revisar 'y apenas se inicia la sesión, con una tarea que ya probó' ("$($t.State)" -eq 'Running') "$($t.State)"
     Revisar 'ícono en el escritorio' ((New-Object -ComObject WScript.Shell).CreateShortcut($Escritorio).Arguments -like '*--panel')
     Revisar 'aparece en la lista de programas' ((Get-ItemProperty $Ficha).DisplayName -eq 'Control remoto')
     $bloqueos = @(Bloqueos | Get-NetFirewallApplicationFilter | Where-Object { $_.Program -like '*pythonw.exe' })
@@ -147,8 +150,8 @@ Revisar 'desinstala' ($codigo -eq 0 -and $salida -match 'se quitó') "código $c
 if ($codigo) { Anotar $salida }
 $quedan = @(Get-ChildItem $Destino -Force | ForEach-Object Name)
 Revisar 'deja solo los archivos de la persona' ("$quedan" -eq 'algo mio.txt') "$quedan"
-Revisar 'quita accesos, ficha, permiso y procesos' (-not ((Test-Path $Inicio) -or (Test-Path $Escritorio) -or (Test-Path $Ficha) -or (Copias) -or
-        (Get-NetFirewallRule -Name 'ControlRemoto*' -ErrorAction SilentlyContinue)))
+Revisar 'quita accesos, ficha, permiso, tarea y procesos' (-not ((Test-Path $Inicio) -or (Test-Path $Escritorio) -or (Test-Path $Ficha) -or (Copias) -or
+        (Get-NetFirewallRule -Name 'ControlRemoto*' -ErrorAction SilentlyContinue) -or (Get-ScheduledTask $Tarea -ErrorAction SilentlyContinue)))
 
 # Una persona con tildes en su nombre, y su Python también
 $perfil = 'C:\José Ñandú'

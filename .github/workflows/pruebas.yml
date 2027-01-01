@@ -30,6 +30,7 @@ jobs:
       - run: node tests/celular.test.js
         env:
           BROWSER: webkit
+      - run: sudo -E env "PATH=$PATH" "HOME=$HOME" node tests/casa.test.js
 
   windows:
     name: Windows, ${{ matrix.prueba }} (Python ${{ matrix.python }})
@@ -40,6 +41,9 @@ jobs:
       matrix:
         python: ["3.10", "3.13", "3.15"]
         prueba: [instalador, navegadores, ventanas]
+        include:
+          - python: "3.13"
+            prueba: arranque
     defaults:
       run:
         shell: powershell
@@ -56,12 +60,16 @@ jobs:
         if: ${{ !cancelled() && matrix.prueba == 'instalador' }}
         run: tests\windows\instalacion.ps1 -Parte desinstalar
 
+      - name: Iniciar sesión de verdad, con el PC ocupado
+        if: matrix.prueba == 'arranque'
+        run: tests\windows\arranque.ps1
+
       - name: Tarjeta de sonido virtual, para probar el volumen
-        if: matrix.prueba != 'instalador'
+        if: matrix.prueba == 'navegadores' || matrix.prueba == 'ventanas'
         uses: LABSN/sound-ci-helpers@v1
         continue-on-error: true
       - name: Instalar, y dejar todo sin permisos de administrador como en un PC de casa
-        if: matrix.prueba != 'instalador'
+        if: matrix.prueba == 'navegadores' || matrix.prueba == 'ventanas'
         run: |
           tests\windows\como_usuario.ps1 "call INSTALAR.bat"
           Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0

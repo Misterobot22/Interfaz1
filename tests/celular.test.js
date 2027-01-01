@@ -4,13 +4,14 @@
 const playwright = require(process.env.PLAYWRIGHT || 'playwright');
 const { spawn } = require('child_process');
 const assert = require('assert');
-const fs = require('fs'), os = require('os'), path = require('path');
+const fs = require('fs'), net = require('net'), os = require('os'), path = require('path');
 
 const BROWSER = process.env.BROWSER || 'chromium';
 const PHONE = playwright.devices[BROWSER === 'webkit' ? 'iPhone 13' : 'Pixel 7'];
-const HOME = '127.0.0.1', MOVED = '127.0.0.77';
-// Chrome permite inventar el nombre de red del PC; y sin proxy, que algunos equipos de prueba tienen
-const ARGS = BROWSER === 'chromium' ? ['--host-resolver-rules=MAP *.local 127.0.0.1', '--proxy-server=direct://'] : [];
+const HOME = '127.0.0.1', MOVED = '127.0.0.77', NEWER = '127.0.0.140';
+// Sin proxy, que algunos equipos de prueba tienen. Chrome, además, permite inventar el nombre de red del PC
+const ARGS = BROWSER === 'chromium' ? ['--proxy-server=direct://'] : [];
+const NAMED = [...ARGS, `--host-resolver-rules=MAP *.local ${HOME}`];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* El PC: un proceso con el servidor de verdad, que anota lo que se le pide. */
@@ -35,6 +36,13 @@ class PC {
   }
   count(text) { return this.log.split(text).length - 1; }
   done(text, times = 1) { return this.until(text, () => this.count(text) === times); }
+}
+
+/* Una dirección de la que no llega respuesta: lo que pasa en una WiFi si ahí ya no hay nadie. */
+async function silence(address, port) {
+  const open = new Set(), server = net.createServer((s) => { open.add(s); s.on('error', () => {}); });
+  await new Promise((r) => server.listen(port, address, r));
+  return () => new Promise((r) => { server.close(r); open.forEach((s) => s.destroy()); });
 }
 
 const buttons = {
@@ -122,20 +130,25 @@ const buttons = {
     await page.reload(); await pc.until('conectar sin PIN', () => page.$('body.on'));
     await browser.close();
   },
-  async 'un iPhone se queda con el nombre del PC, y si así no conecta vuelve al número'({ pc }) {
+  async 'el celular se queda con el nombre del PC, y si así no conecta vuelve al número'({ pc }) {
     if (BROWSER !== 'chromium') return 'se prueba en Chrome, que permite inventar nombres de red';
-    const browser = await playwright.chromium.launch({ args: ARGS });
+    const browser = await playwright.chromium.launch({ args: NAMED });
     const number = `http://${HOME}:${pc.port}/#k=${pc.config.key}`;
-    for (const works of [true, false]) {
-      const page = await (await browser.newContext(playwright.devices['iPhone 13'])).newPage();
+    await Promise.all(['Pixel 7', 'iPhone 13'].flatMap((phone) => [true, false].map(async (works) => {
+      const page = await (await browser.newContext(playwright.devices[phone])).newPage();
       if (!works) await page.routeWebSocket(/\.local/, (ws) => ws.close());
       let pages = 0; page.on('load', () => pages++);
       await page.goto(number); await page.waitForURL(/\.local/);
       if (!works) await page.waitForURL(number);
-      await page.waitForSelector('body.on'); pc.log = '';
-      await page.click('[data-media=toggle]'); await pc.done('toggle ()'); await wait(1500);
+      await page.waitForSelector('body.on'); await wait(1500);
       assert.equal(pages, works ? 2 : 3, 'no debe seguir saltando de una dirección a otra');
-    }
+      assert(page.url().endsWith('/#k=' + pc.config.key), 'la dirección debe quedar limpia, para guardarla: ' + page.url());
+    })));
+    const page = await (await browser.newContext(PHONE)).newPage();
+    await page.route(/\.local/, async (route) => { await wait(600); await route.continue(); });
+    await page.goto(number); await page.waitForSelector('body.on'); pc.log = '';
+    await page.click('nav [data-tab=pc]'); await wait(1200);
+    assert(page.url().startsWith(`http://${HOME}`), 'si ya la está usando, no debe cambiarle la página');
     await browser.close();
     return null;
   },
@@ -164,20 +177,59 @@ const connection = {
     await page.evaluate(() => { ws.close(); }); await pc.done("button ('left', 'up')");
     await touch('End', []); await pc.until('reconectar', () => page.$('body.on'));
   },
-  async 'si el PC cambia de dirección, el favorito de siempre lo encuentra'({ pc, context }) {
-    await pc.stop(); await pc.start(MOVED);
-    const page = await context.newPage();  // el favorito guardado, sin clave en la dirección
-    await page.goto(`http://${HOME}:${pc.port}/`);
-    const ms = await pc.until('encontrar la nueva dirección', () => page.url().includes(MOVED), 25000);
-    await pc.until('conectar', () => page.$('body.on')); pc.log = '';
+  async 'si el PC cambia de dirección, el acceso de siempre lo encuentra, y lo recuerda'({ pc, context }) {
+    await pc.stop(); const dead = await silence(HOME, pc.port); await pc.start(MOVED);
+    const times = [];
+    for (const limit of [4000, 1500]) {
+      const page = await context.newPage();  // el favorito guardado, sin clave en la dirección
+      const start = Date.now(); await page.goto(`http://${HOME}:${pc.port}/`, { waitUntil: 'commit' });
+      await page.waitForURL(`http://${MOVED}:${pc.port}/#k=${pc.config.key}`, { timeout: 15000 });
+      await page.waitForSelector('body.on'); times.push(Date.now() - start);
+      assert(times.at(-1) < limit, `demoró ${times.at(-1)} ms`);
+      pc.log = ''; await page.click('[data-media=toggle]'); await pc.done('toggle ()');
+    }
+    await dead();
+    return times.join(' y ') + ' ms';
+  },
+  async 'abierta como app, lo encuentra sin salir de la app'({ pc, context }) {
+    const dead = await silence(HOME, pc.port), page = await context.newPage();
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+    await page.goto(`http://${HOME}:${pc.port}/`, { waitUntil: 'commit' }); await page.waitForSelector('body.on');
+    assert(page.url().startsWith(`http://${HOME}`)); pc.log = '';
     await page.click('[data-media=toggle]'); await pc.done('toggle ()');
-    assert(page.url().endsWith('#k=' + pc.config.key), 'la nueva dirección debe llevar la clave');
-    return `en ${ms} ms`;
+    await dead();
+  },
+  async 'con el PC recién prendido, entra apenas parte el programa'({ pc, context }) {
+    await pc.stop(); const dead = await silence(HOME, pc.port), page = await context.newPage();
+    await page.goto(`http://${HOME}:${pc.port}/`, { waitUntil: 'commit' });
+    await pc.until('aviso', () => page.isVisible('#lost'), 12000);
+    await pc.start(NEWER); const start = Date.now();
+    await page.waitForURL(new RegExp(NEWER), { timeout: 12000 }); await page.waitForSelector('body.on');
+    await dead();
+    return `${Date.now() - start} ms después`;
+  },
+  async 'al mirar el celular después de horas, conecta sin mostrar el aviso'({ pc, context }) {
+    const page = context.pages().at(-1);
+    await page.evaluate(() => {
+      const real = performance.now.bind(performance); let ahead = 0;
+      performance.now = () => real() + ahead;
+      window.look = (yes) => {  // guardar el celular en el bolsillo, y volver a mirarlo 9 horas después
+        Object.defineProperty(document, 'hidden', { value: !yes, configurable: true });
+        if (yes) ahead = 9 * 3600e3;
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      look(false);
+      new MutationObserver(() => { window.warned = window.warned || !document.querySelector('#lost').hidden; })
+        .observe(document.querySelector('#lost'), { attributes: true });
+    });
+    await pc.stop(); await wait(300); await pc.start(NEWER); await wait(300);
+    await page.evaluate(() => look(true)); await page.waitForSelector('body.on', { timeout: 3000 });
+    assert(!(await page.evaluate(() => window.warned)), 'no debe aparecer el aviso grande');
   },
   async 'sin PC avisa qué revisar, y se recupera al volver'({ pc, context }) {
     const page = context.pages().at(-1);
     await pc.stop(); await pc.until('aviso', () => page.isVisible('#lost'), 12000);
-    await pc.start(MOVED); await pc.until('reconectar', () => page.$('body.on'), 12000);
+    await pc.start(NEWER); await pc.until('reconectar', () => page.$('body.on'), 12000);
     assert(!(await page.isVisible('#lost')));
   },
 };

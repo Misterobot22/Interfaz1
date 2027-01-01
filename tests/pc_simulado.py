@@ -20,7 +20,7 @@ def press(combo, original=simulated.press):
 simulated.press = press
 address, port = sys.argv[1], int(sys.argv[2])
 logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
-server.App.addresses = lambda self: [address]
+server.App.addresses = lambda self, *_, **__: [address]
 server.listen = lambda _: server.Server((address, port), server.Handler)
 server.Config().update(port=port)
 server.serve(simulate=True)

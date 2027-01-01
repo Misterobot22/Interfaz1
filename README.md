@@ -11,9 +11,10 @@ nada, es una página. Solo hace falta que los dos estén en la **misma WiFi**.
 3. Clic derecho en el archivo descargado → **Extraer todo**.
 4. En la carpeta nueva, doble clic en **INSTALAR**.
    - Si sale un aviso azul («Windows protegió su PC»): *Más información → Ejecutar de todas formas*.
-   - Si Windows pregunta si permites cambios: **Sí**. Es lo que deja entrar al celular.
-5. Se abre una página con un código. Escanéalo con la cámara del celular y guarda lo que se abre
-   en **favoritos** o en la **pantalla de inicio**.
+   - Si Windows pregunta si permites cambios: **Sí**. Es lo que deja entrar al celular, y lo que abre
+     el control apenas prendes el PC.
+5. Se abre una página con un código. Escanéalo con la cámara del celular y, cuando el punto de
+   arriba se ponga **verde**, guarda la página en **favoritos** o en la **pantalla de inicio**.
 
 Se hace una sola vez. Desde ahí funciona solo cada vez que prendes el PC, sin ventanas, y la
 carpeta descargada se puede borrar.
@@ -48,7 +49,7 @@ esos menús puedes llegar con el mismo celular.
 
 | Qué pasa | Qué hacer |
 |---|---|
-| El celular dice que no encuentra el PC | Revisa que el PC esté prendido y los dos en la misma WiFi (no en la red de invitados). Si el PC cambió de dirección, la página lo busca sola. |
+| El celular se queda buscando el PC | Se conecta solo apenas lo encuentra, aunque haya cambiado de dirección. Si no aparece, revisa que el PC esté prendido y con tu sesión abierta, y los dos en la misma WiFi (no en la red de invitados). |
 | Sigue sin conectar | Abre el ícono *Control remoto* del escritorio. Si no basta, abre **INSTALAR** otra vez y responde **Sí** al permiso. |
 | Tienes otro antivirus además del de Windows | Permite «Python» en su cortafuegos. |
 | Avisa que el PC está bloqueado | Windows no deja controlar la pantalla de bloqueo desde afuera. Hay que poner la clave en el PC. |
@@ -89,6 +90,7 @@ Pruebas (`tests/`; en GitHub se corren solas con cada cambio, también en Window
 ```bash
 pip install websockets && python -m unittest discover -s tests
 npm install --no-save playwright && node tests/celular.test.js
+sudo node tests/casa.test.js   # el PC cambia de dirección en una red de casa (solo Linux)
 ```
 
 El modo de vincular la tele con código se basa en

@@ -1,15 +1,18 @@
 ﻿# Instala el control remoto para este usuario, o lo quita con -Paso quitar.
 # Se abre con INSTALAR.bat. Para quitarlo: Configuración > Aplicaciones > Control remoto.
+# Los otros pasos los corre el propio instalador, con permiso de administrador.
 param(
-    [ValidateSet('instalar', 'quitar', 'abrir-cortafuegos', 'cerrar-cortafuegos')][string]$Paso = 'instalar',
-    [string]$CarpetaPython
+    [ValidateSet('instalar', 'quitar', 'dar-permisos', 'quitar-permisos')][string]$Paso = 'instalar',
+    [string]$Persona = [Security.Principal.WindowsIdentity]::GetCurrent().Name,
+    [string]$Destino = (Join-Path $env:USERPROFILE 'ControlRemoto'),
+    [string]$SinVentana, [string]$CarpetaPython
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Nombre = 'Control remoto'
 $Puerto = 8765
 $Regla = "ControlRemoto-$Puerto"
-$Destino = Join-Path $env:USERPROFILE 'ControlRemoto'
+$Tarea = "$Nombre ($(Split-Path $Persona -Leaf))"
 $Programa = "$Destino\app\server.py"
 $AccesoInicio = Join-Path ([Environment]::GetFolderPath('Startup', 'Create')) "$Nombre.lnk"
 $AccesoEscritorio = Join-Path ([Environment]::GetFolderPath('Desktop', 'Create')) "$Nombre.lnk"
@@ -70,7 +73,7 @@ function Buscar-Bloqueos($carpeta) {
     }
 }
 
-function Falta-Permiso($carpeta) {
+function Falta-Cortafuegos($carpeta) {
     @(Get-NetFirewallRule -Name "$Regla*" -ErrorAction SilentlyContinue).Count -lt 2 -or [bool](Buscar-Bloqueos $carpeta)
 }
 
@@ -89,10 +92,35 @@ function Cerrar-Cortafuegos {
     Get-NetFirewallRule -Name "$Regla*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 }
 
-function Como-Administrador([string]$accion, [string]$carpeta) {
-    # Aquí Windows muestra su aviso de permisos
+# --- Que se abra solo ---------------------------------------------------------------------
+# Windows 11 retrasa a propósito lo que está en la carpeta Inicio, a veces varios minutos. Una
+# tarea parte apenas se inicia la sesión, pero solo un administrador puede crear una así.
+function Falta-Tarea($sinVentana) {
+    $t = Get-ScheduledTask -TaskName $Tarea -ErrorAction SilentlyContinue
+    -not $t -or "$($t.State)" -eq 'Disabled' -or $t.Actions[0].Execute -ne $sinVentana -or $t.Actions[0].Arguments -ne "`"$Programa`""
+}
+
+function Crear-Tarea($sinVentana) {
+    $opciones = @{
+        Action = New-ScheduledTaskAction -Execute $sinVentana -Argument "`"$Programa`"" -WorkingDirectory $Destino
+        Trigger = New-ScheduledTaskTrigger -AtLogOn -User $Persona
+        Principal = New-ScheduledTaskPrincipal -UserId $Persona -LogonType Interactive -RunLevel Limited
+        Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Priority 4 `
+            -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+        Description = 'Abre el control remoto al iniciar sesión.'
+    }
+    Register-ScheduledTask $Tarea @opciones -Force | Out-Null
+    Start-ScheduledTask $Tarea
+}
+
+# --- Permiso de administrador ---------------------------------------------------------------
+function Como-Administrador([string]$accion, $python) {
+    # Aquí Windows muestra su aviso de permisos. Puede responderlo otra persona, con otra cuenta:
+    # por eso se le pasa todo lo que depende de quién está instalando.
+    $datos = "-Persona `"$Persona`" -Destino `"$Destino`""
+    if ($python) { $datos += " -SinVentana `"$($python.SinVentana)`" -CarpetaPython `"$($python.Carpeta)`"" }
     Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList (
-        "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Paso $accion -CarpetaPython `"$carpeta`"")
+        "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Paso $accion $datos")
 }
 
 # --- Instalar -----------------------------------------------------------------------------
@@ -169,16 +197,21 @@ function Instalar {
         Decir "  No se pudo descargar una parte. Funciona igual, usando las teclas multimedia."
     }
 
-    if (Falta-Permiso $python.Carpeta) {
-        Decir "Windows va a preguntar si permites cambios: responde Sí, es para que el celular se conecte."
-        try { Como-Administrador 'abrir-cortafuegos' $python.Carpeta } catch { }
-        if (Falta-Permiso $python.Carpeta) {
+    if ((Falta-Cortafuegos $python.Carpeta) -or (Falta-Tarea $python.SinVentana)) {
+        Decir "Windows va a preguntar si permites cambios: responde Sí. Es para que el celular se conecte"
+        Decir "y para que el control se abra apenas prendes el PC."
+        try { Como-Administrador 'dar-permisos' $python } catch { }
+        if (Falta-Cortafuegos $python.Carpeta) {
             Decir "  Sin ese permiso puede que el celular no se conecte. Para darlo, abre INSTALAR otra vez."
+        } elseif (Falta-Tarea $python.SinVentana) {
+            Decir "  Sin ese permiso, al prender el PC el control puede demorar unos minutos en abrirse."
         }
     }
 
     Decir "Dejándolo listo para que se abra solo con Windows..."
+    # También en la carpeta Inicio, por si la tarea falla. Si ya está abierto, no se abre de nuevo.
     Crear-Acceso $AccesoInicio $python.SinVentana "`"$Programa`""
+    Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder' "$Nombre.lnk" -ErrorAction SilentlyContinue
     Crear-Acceso $AccesoEscritorio $python.SinVentana "`"$Programa`" --panel"
     New-Item $Ficha -Force | Out-Null
     @{
@@ -202,8 +235,8 @@ function Instalar {
 function Quitar {
     Set-Location $env:SystemRoot  # Windows no borra una carpeta en la que alguien está parado
     Detener-Copias
-    if (Get-NetFirewallRule -Name "$Regla*" -ErrorAction SilentlyContinue) {
-        try { Como-Administrador 'cerrar-cortafuegos' } catch { }
+    if ((Get-NetFirewallRule -Name "$Regla*" -ErrorAction SilentlyContinue) -or (Get-ScheduledTask $Tarea -ErrorAction SilentlyContinue)) {
+        try { Como-Administrador 'quitar-permisos' } catch { }
     }
     foreach ($ruta in $AccesoInicio, $AccesoEscritorio, $Ficha) { if (Test-Path $ruta) { Remove-Item $ruta -Recurse -Force } }
     # Solo lo que puso este programa, por si en la carpeta hay algo más
@@ -215,8 +248,8 @@ function Quitar {
 }
 
 switch ($Paso) {  # estos dos corren ocultos, con permiso de administrador
-    'abrir-cortafuegos' { Abrir-Cortafuegos $CarpetaPython; exit }
-    'cerrar-cortafuegos' { Cerrar-Cortafuegos; exit }
+    'dar-permisos' { Abrir-Cortafuegos $CarpetaPython; Crear-Tarea $SinVentana; exit }
+    'quitar-permisos' { Cerrar-Cortafuegos; Unregister-ScheduledTask $Tarea -Confirm:$false; exit }
 }
 Write-Host "`n  CONTROL REMOTO`n" -ForegroundColor Cyan
 try {
