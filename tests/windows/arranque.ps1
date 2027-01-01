@@ -64,7 +64,8 @@ Set-ItemProperty $oobe DisablePrivacyExperience 1
 New-Item 'HKCU:\Software\Microsoft\Terminal Server Client' -Force | Out-Null
 Set-ItemProperty 'HKCU:\Software\Microsoft\Terminal Server Client' AuthenticationLevelOverride 0
 Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block  # como en un PC de casa
-cmdkey /generic:TERMSRV/127.0.0.2 "/user:$Cuenta" "/pass:$Clave" | Out-Null
+# (cmdkey exige las comillas justo ahí cuando el nombre lleva un espacio, y PowerShell las movería)
+Start-Process cmdkey -ArgumentList "/generic:TERMSRV/127.0.0.2 /user:`"$Cuenta`" /pass:$Clave" -Wait -WindowStyle Hidden
 
 # --- Instalar. El permiso lo da otra cuenta, la de administrador -------------------------------------------
 Entrar | Out-Null
