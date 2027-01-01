@@ -104,7 +104,7 @@ import socket, struct, sys, time
 GROUP = "224.0.0.251"
 def label(name): return bytes([len(name)]) + name.lower().encode() + b"\5local\0"
 def listening():
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("", 5353))
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("", 5353))
     s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(GROUP) + socket.inet_aton("0.0.0.0"))
     return s
 def ask(name, s, kind=1, group=GROUP):
