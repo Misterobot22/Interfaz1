@@ -51,6 +51,7 @@ esos menús puedes llegar con el mismo celular.
 |---|---|
 | El celular se queda buscando el PC | Se conecta solo apenas lo encuentra, aunque haya cambiado de dirección. Si no aparece, revisa que el PC esté prendido y con tu sesión abierta, y los dos en la misma WiFi (no en la red de invitados). |
 | Sigue sin conectar | Abre el ícono *Control remoto* del escritorio. Si no basta, abre **INSTALAR** otra vez y responde **Sí** al permiso. |
+| Entra, pero siempre demora varios segundos | El acceso que guardaste es antiguo: bórralo, escanea el código una vez más y guárdalo de nuevo. |
 | Tienes otro antivirus además del de Windows | Permite «Python» en su cortafuegos. |
 | Avisa que el PC está bloqueado | Windows no deja controlar la pantalla de bloqueo desde afuera. Hay que poner la clave en el PC. |
 | Avisa que hay una ventana de administrador | Windows no deja usar el mouse ni el teclado sobre ella. Toca **Salir de ella** y vuelves a tu video. |

@@ -1,0 +1,12 @@
+name: Experimento
+on: push
+permissions: { contents: read }
+jobs:
+  nombre:
+    strategy: { fail-fast: false, matrix: { os: [windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults: { run: { shell: powershell } }
+    steps:
+      - uses: actions/checkout@v6
+      - run: tests\windows\nombre.ps1
