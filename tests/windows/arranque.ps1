@@ -118,6 +118,10 @@ def ask(name, s, kind=1, group=GROUP):
                 if data[2] & 0x80: return f"{data[7]} respuesta: {'.'.join(map(str, data[-4:])) if data[7] else '-'} en {1000 * (time.time() - start):.0f} ms, intento {tries}"
         except OSError: pass
     return "nadie contesta"
+udp = lambda family: socket.socket(family, socket.SOCK_DGRAM)
+for _ in range(60):  # recién prendido, a un contenedor le puede faltar la red
+    try: udp(socket.AF_INET).sendto(b"", (GROUP, 5353)); break
+    except OSError: time.sleep(0.5)
 if sys.argv[1] == "impresora":
     s = listening(); s.settimeout(60); me = socket.gethostbyname(socket.gethostname()); print("lista", flush=True)
     while True:
@@ -125,7 +129,6 @@ if sys.argv[1] == "impresora":
         if data[2] & 0x80 or label("impresora") not in data.lower(): continue
         direct = who[1] != 5353 or data[-2] & 0x80
         s.sendto(struct.pack(">6H", 0, 0x8400, 0, 1, 0, 0) + label("impresora") + struct.pack(">2HIH", 1, 0x8001, 120, 4) + socket.inet_aton(me), who if direct else (GROUP, 5353))
-udp = lambda family: socket.socket(family, socket.SOCK_DGRAM)
 print("Android:", ask(sys.argv[2], udp(socket.AF_INET)))
 try: print("Android, IPv6:", ask(sys.argv[2], udp(socket.AF_INET6), 28, "ff02::fb"))
 except OSError as e: print("Android, IPv6: no hay", e)

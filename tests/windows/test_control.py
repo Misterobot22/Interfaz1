@@ -88,19 +88,6 @@ def frente():
     return ventana(user32.GetForegroundWindow())
 
 
-def apiladas():
-    """Las ventanas abiertas, de adelante hacia atrás: (título, programa, minimizada)"""
-    vistas = []
-
-    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
-    def anota(cual, _):
-        if user32.IsWindowVisible(wintypes.HWND(cual)) and ventana(cual)[1]:
-            vistas.append((*ventana(cual)[1:], bool(user32.IsIconic(wintypes.HWND(cual)))))
-        return 1
-    user32.EnumWindows(anota, 0)
-    return vistas
-
-
 def esperar(cumple, segundos=5):
     inicio = time.time()
     while time.time() - inicio < segundos:
@@ -233,9 +220,13 @@ def ventanas():
         revisar("abrir un sitio desde el celular", abierto)
         revisar("el sitio queda adelante del video en pantalla completa",
                 esperar(lambda: frente()[2] == "msedge.exe", 8), frente()[1:])
+        en_blanco = not esperar(lambda: frente()[1], 3)
         time.sleep(1)
         celu.do("key", key="alt+tab")
         revisar("«Otra ventana» vuelve al video", esperar(lambda: frente()[0] == chrome[0]), frente()[1:])
+        if en_blanco:  # un Edge recién estrenado a veces abre una ventana sin título, que después no sabe ponerse adelante
+            anotar("INFO  Edge abrió una ventana en blanco: se cierra para que parta de nuevo")
+            subprocess.run(["taskkill", "/f", "/im", "msedge.exe"], capture_output=True)
 
         # Con una ventana de administrador adelante, Windows ignora el mouse y las teclas
         for que, accion, programa in (("salir de ella vuelve al video", lambda: celu.do("key", key="alt+tab"), "chrome.exe"),
@@ -246,10 +237,8 @@ def ventanas():
             marca = video.marca()
             celu.do("media", action="toggle")
             revisar("la pausa funciona igual", video.esperar("pause", marca) or video.esperar("play", marca, 1))
-            abiertos = otro.marca()
             accion()
-            if not revisar(que, esperar(lambda: frente()[2] == programa, 8), frente()[1:]):
-                anotar(f"      el sitio abrió: {bool(otro.desde(abiertos, 'listo'))}; ventanas: {apiladas()}")
+            revisar(que, esperar(lambda: frente()[2] == programa, 8), frente()[1:])
             revisar("el aviso se va", celu.ver(lambda s: not s["blocked"]))
             if programa == "chrome.exe":
                 marca = video.marca()
